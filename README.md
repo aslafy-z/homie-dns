@@ -62,7 +62,7 @@ HomieDNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server 
   - Cloudflare, Quad9, AdGuard, each over standard DNS, DNS-over-TLS or DNS-over-HTTPS.
   - Your own: an IPv4 address typed with the arrows or the remote's digit keys, or with the keyboard: an IPv6 address, a DNS-over-TLS hostname, a DNS-over-HTTPS URL.
 - **One DNS per network** (under Advanced): each network you save keeps its own choice (home goes to your home lab, elsewhere stays as the network sets it). Networks are recognized by Wi-Fi name when you allow it, otherwise by their router's address; wired networks as Ethernet. Every other network uses the common choice; pick "As the network sets it" there to leave them alone.
-- **Recent queries**: the last 100 lookups, their time and latency; a row opens on its answer records. Kept in memory only, never on disk, and cleared with one button.
+- **Recent queries**: the last 100 lookups, their time and latency; a row opens on its answer records. The list is kept in memory only, never on disk, and cleared with one button. Beside it, three counts of queries and failures: since the app was installed, since HomieDNS was turned on, and since the last Clear. Only the first one is saved, as two numbers in the app's private storage: no name, no time, no answer.
 - **Updates itself** from this repository's releases: checked when you open it and once a day, downloaded on Wi-Fi or Ethernet, checked against its SHA-256, and installed without a prompt on Android 12 or later once it has installed itself once. Can be turned off under Advanced.
 - **Phones and tablets too**: the same app works by touch, in one column on a narrow screen.
 - No blocklists: filtering, if you want it, is the DNS server's job.
