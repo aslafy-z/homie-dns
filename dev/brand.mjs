@@ -1,4 +1,7 @@
-// Run from the repository root. Coordinates use the adaptive icon's 108 dp canvas.
+// Draws the HomieDNS mark everywhere it appears: the Android vector drawables and adaptive icon
+// in app/src/main/res, the SVG sources in docs/brand and their PNG exports.
+// Run from the repository root. Needs rsvg-convert, ImageMagick 7 (magick) and Inter Bold, or
+// Adwaita Sans when Inter is not installed.
 import {mkdirSync, writeFileSync} from 'node:fs'
 import {dirname} from 'node:path'
 import {execFileSync} from 'node:child_process'
@@ -9,85 +12,126 @@ function write(path, data) {
   mkdirSync(dirname(path), {recursive: true})
   writeFileSync(path, data + '\n')
 }
-// docs/icon.png shows the central 68 units of the canvas. A launcher shows the central 72 dp of
-// the adaptive layers, so they are zoomed around the centre to frame the mark like the PNG.
-// The zoomed mark reaches 32.9 dp from the centre, inside the 33 dp safe zone radius.
-const tile = 68
-const zoom = +(72 / tile).toFixed(5)
-const background = [['M0 0H108V108H0Z', [20,15,86,94], ['#08635B','#003934','#001F20']]]
-// Back fold, left ribbon, return, terminal bead.
+
+// The mark on a 100 unit canvas: the open roof, the ribbon folded under it, the bead it ends on.
+// Each paint is a linear gradient in the same units: start x, start y, end x, end y, then colors.
 const mark = [
-  ['M51 36L57 32L76 48Q78 49.5 78 53V70Q78 78 70 78H38Q30 78 30 70L38 64V68Q38 70 41 70H67Q70 70 70 67V55Q70 53.5 68 52L53 38Z',
-    [60,40,67,78], ['#036849','#54F5BB','#04D899','#008F6C']],
-  ['M30 70V52Q30 49 33 47L51 32Q54 29.5 57 32L76 48Q69 42 63 45L57 40Q54 37.5 51 40L40 49Q38 50.5 38 53V69Q38 78 46 78H38Q30 78 30 70Z',
-    [45,31,43,78], ['#EEFFFA','#81FFDC','#27F5BC','#00AF7E','#005E4A']],
-  ['M44 78Q38 78 38 70H41V61Q41 54 48 54H60V62H51Q49 62 49 64V68Q49 70 52 70H67Q75 70 78 65V70Q78 78 70 78Z',
-    [49,54,54,78], ['#6AFFCF','#02E5A1','#00B37F']],
-  ['M63 58A5 5 0 1 1 53 58A5 5 0 1 1 63 58Z', [56,55,60,62], ['#FAFF89','#DFFF29','#B5F000']]
+  ['M6 69 V45 Q6 40 11 36 L44 9 Q50 4 56 9 L92 38 Q95 41 95 45 V59 Q95 63 91 60 L54 30 Q50 27 46 30 L28 45 Q24 48 24 53 V66 Q24 77 37 78 L17 86 Q6 81 6 69Z',
+    [6, 6, 74, 75], ['#D7FFF2', '#64FBC6', '#05C795']],
+  ['M6 65 Q9 75 20 74 C35 73 37 55 56 55 H69 V74 H57 C46 74 44 93 23 93 Q6 93 6 75Z',
+    [6, 65, 57, 90], ['#006451', '#00B68B', '#48F7B9']],
+  ['M83 65 A12 12 0 1 1 59 65 A12 12 0 1 1 83 65Z',
+    [59, 53, 75, 77], ['#F4FF9E', '#DFFF29', '#B8F315']],
 ]
-const mono = [['M34 73V51L54 34L74 51V68.5Q74 74 68.5 74H46V58H58', null, [], 7],
-              ['M63 58A5 5 0 1 1 53 58A5 5 0 1 1 63 58Z', null, ['#FFFFFF']]]
-function vector(name, paths, size=108, viewport=108) {
-  const group = viewport===108
-    ? '  <group android:pivotX="54" android:pivotY="54" android:scaleX="'+zoom+'" android:scaleY="'+zoom+'">'
-    : '  <group android:translateX="-25" android:translateY="-25">'
-  const body = paths.map(([d,xy,colors,w]) => {
-    const path = '  <path android:pathData="'+d+'"'
-    if(w) return path+' android:strokeColor="#FFFFFF" android:strokeWidth="'+w+'" android:strokeLineCap="round" android:strokeLineJoin="round"/>'
-    if(!xy) return path+' android:fillColor="'+colors[0]+'"/>'
-    const [x,y,u,v]=xy
-    const stops = colors.map((c,i)=>'        <item android:offset="'+(i/(colors.length-1))+'" android:color="'+c+'"/>')
-    return [path+'>','    <aapt:attr name="android:fillColor">',
-      '      <gradient android:type="linear" android:startX="'+x+'" android:startY="'+y+'" android:endX="'+u+'" android:endY="'+v+'">',
-      ...stops,'      </gradient>','    </aapt:attr>','  </path>'].join('\n')
-  })
-  write(res+'/drawable/'+name+'.xml', [
-    '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"',
-    '  android:width="'+size+'dp" android:height="'+size+'dp"',
-    '  android:viewportWidth="'+viewport+'" android:viewportHeight="'+viewport+'">',
-    group, ...body, '  </group>',
-    '</vector>'].join('\n'))
+// The tile behind the mark runs from its top left corner to 70 % of its width at the bottom.
+const tile = ['#0C3F3C', '#062524', '#041518']
+// A launcher shows the central 72 dp of the 108 dp adaptive layers. The mark takes 58 dp of
+// them: its farthest point is 32.2 dp from the centre, inside the 33 dp safe zone radius.
+const canvas = 108, shown = 72, size = 58
+const inset = (canvas - size) / 2
+const edge = (canvas - shown) / 2
+const ink = '#E6EAF0', mint = '#64FBC6'
+const sans = "Inter, 'Adwaita Sans', sans-serif"
+
+// Android vector drawables.
+function vector(dp, viewport, body) {
+  return `<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="${dp}dp" android:height="${dp}dp"
+    android:viewportWidth="${viewport}" android:viewportHeight="${viewport}">
+${body}
+</vector>`
 }
-vector('ic_launcher_background',background)
-vector('ic_launcher_foreground',mark)
-vector('ic_launcher_monochrome',mono)
-vector('ic_notification',mono,24,58)
-write(res+'/mipmap-anydpi-v33/ic_launcher.xml',`<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-  <background android:drawable="@drawable/ic_launcher_background"/>
-  <foreground android:drawable="@drawable/ic_launcher_foreground"/>
-  <monochrome android:drawable="@drawable/ic_launcher_monochrome"/>
+function path(d, xy, colors, mono) {
+  if (mono) return `    <path android:fillColor="#FFFFFFFF" android:pathData="${d}" />`
+  const [a, b, c, e] = xy
+  return `    <path android:pathData="${d}">
+      <aapt:attr name="android:fillColor">
+        <gradient android:type="linear" android:startX="${a}" android:startY="${b}" android:endX="${c}" android:endY="${e}">
+${colors.map((z, i) => '          <item android:offset="' + i / (colors.length - 1) + '" android:color="' + z + '" />').join('\n')}
+        </gradient>
+      </aapt:attr>
+    </path>`
+}
+function drawable(name, dp, {mono = false, adaptive = false} = {}) {
+  let body = mark.map(([d, xy, colors]) => path(d, xy, colors, mono)).join('\n')
+  if (adaptive) {
+    body = `  <group android:scaleX="${size / 100}" android:scaleY="${size / 100}" android:translateX="${inset}" android:translateY="${inset}">\n${body}\n  </group>`
+  }
+  write(`${res}/drawable/${name}.xml`, vector(dp, adaptive ? canvas : 100, body))
+}
+drawable('ic_launcher_foreground', canvas, {adaptive: true})
+drawable('ic_launcher_monochrome', canvas, {mono: true, adaptive: true})
+// The notification icon is an alpha mask: the system supplies its color.
+drawable('ic_notification', 24, {mono: true})
+// The mark alone, for the app's own screens.
+drawable('ic_homie_mark', 48)
+write(`${res}/drawable/ic_launcher_background.xml`,
+  vector(canvas, canvas, path(`M0 0H${canvas}V${canvas}H0Z`, [edge, edge, edge + 0.7 * shown, edge + shown], tile)))
+for (const api of [26, 33]) {
+  write(`${res}/mipmap-anydpi-v${api}/ic_launcher.xml`, `<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@drawable/ic_launcher_background" />
+  <foreground android:drawable="@drawable/ic_launcher_foreground" />${api === 33 ? '\n  <monochrome android:drawable="@drawable/ic_launcher_monochrome" />' : ''}
 </adaptive-icon>`)
-function paths(list, prefix) {
-  return list.map(([d,xy,colors,w],i)=>{
-    if(w) return '<path d="'+d+'" fill="none" stroke="white" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round"/>'
-    if(!xy) return '<path d="'+d+'" fill="'+colors[0]+'"/>'
-    const [x,y,u,v]=xy
-    const id=prefix+i
-    return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${x}" y1="${y}" x2="${u}" y2="${v}">`+
-      colors.map((c,j)=>`<stop offset="${j/(colors.length-1)}" stop-color="${c}"/>`).join('')+
-      `</linearGradient><path d="${d}" fill="url(#${id})"/>`
-  }).join('\n')
 }
-function svg(name,box,content) {
-  write(brand+'/'+name+'.svg','<svg xmlns="http://www.w3.org/2000/svg" viewBox="'+box+'">\n'+content+'\n</svg>')
+
+// SVG sources. The same paths and paints; ids carry a prefix so several marks can share a file.
+function glyph(prefix, x = 0, y = 0, width = 100) {
+  const shapes = mark.map(([d, [a, b, c, e], colors], i) =>
+    `<linearGradient id="${prefix}${i}" gradientUnits="userSpaceOnUse" x1="${a}" y1="${b}" x2="${c}" y2="${e}">` +
+    colors.map((z, j) => `<stop offset="${j / (colors.length - 1)}" stop-color="${z}"/>`).join('') +
+    `</linearGradient><path d="${d}" fill="url(#${prefix}${i})"/>`).join('\n')
+  return `<g transform="translate(${x} ${y}) scale(${width / 100})">\n${shapes}\n</g>`
 }
-const glyph=paths(mark,'m')
-svg('mark','28 28 52 52',glyph)
-svg('icon',[54-tile/2,54-tile/2,tile,tile].join(' '),paths(background,'bg')+glyph)
-svg('tv','0 0 320 180',`<g transform="scale(3 1.7)">${paths(background,'bg')}</g>
-<g transform="translate(-33 -18) scale(2)">${glyph}</g>
-<text x="144" y="91" fill="#F2FFFC" font-family="Inter" font-weight="700" font-size="46" letter-spacing="-2">Homie</text>
-<text x="147" y="131" fill="#64FBC6" font-family="Inter" font-weight="700" font-size="32" letter-spacing="4">DNS</text>`)
-function png(name,width,file) {
-  mkdirSync(dirname(file),{recursive:true})
-  execFileSync('inkscape',[brand+'/'+name+'.svg','-w',String(width),'--export-filename='+file])
-  execFileSync('convert',[file,'-strip','-depth','8','PNG24:'+file])
+const defs = `<defs>
+<linearGradient id="tile" x1="0" y1="0" x2="0.7" y2="1">${tile.map((z, i) => `<stop offset="${i / 2}" stop-color="${z}"/>`).join('')}</linearGradient>
+<linearGradient id="sweep" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#032426"/><stop offset="0.5" stop-color="#08635B"/><stop offset="1" stop-color="#13CA9F"/></linearGradient>
+<linearGradient id="route" x1="0" y1="1" x2="0.65" y2="0"><stop offset="0" stop-color="#007D68"/><stop offset="0.5" stop-color="#03D9A2"/><stop offset="1" stop-color="#8AFFDD"/></linearGradient>
+<radialGradient id="fog"><stop stop-color="#08635B" stop-opacity=".68"/><stop offset="1" stop-color="#08635B" stop-opacity="0"/></radialGradient>
+</defs>`
+const halo = (x, y, rx, ry, opacity) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="url(#fog)" opacity="${opacity}"/>`
+// The ribbon again, as a quiet wave along the bottom of the wide pictures.
+const wave = 'M-80 784C178 1116 431 756 642 974Q739 1078 998 1138'
+const flow = (x, y, scale, opacity) => `<g transform="translate(${x} ${y}) scale(${scale})" opacity="${opacity}">
+<path d="${wave}L640 1220L-80 1220Z" fill="url(#sweep)" opacity=".2"/>
+<path d="M-60 832C180 1124 392 738 658 1005Q799 1140 1110 1150L980 1230C418 1247 490 930 222 1002Q43 1068 -60 976Z" fill="url(#route)" opacity=".12"/>
+<path d="${wave}" fill="none" stroke="${mint}" stroke-width="2" stroke-linecap="round" opacity=".2"/>
+</g>`
+const word = (x, y, px) =>
+  `<text x="${x}" y="${y}" font-family="${sans}" font-weight="700" font-size="${px}" letter-spacing="${-0.052 * px}">` +
+  `<tspan fill="${ink}">Homie</tspan><tspan fill="${mint}" dx="${0.046 * px}">DNS</tspan></text>`
+function svg(name, w, h, content) {
+  write(`${brand}/${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">\n${content}\n</svg>`)
 }
-png('icon',512,'docs/icon.png')
-png('tv',320,res+'/drawable-xhdpi/banner.png')
-png('tv',1280,brand+'/tv-banner.png')
-svg('feature','0 0 1024 500',`<g transform="scale(10 5)">${paths(background,'bg')}</g>
-<g transform="translate(-10 -20) scale(5)">${glyph}</g>
-<text x="425" y="249" fill="#F2FFFC" font-family="Inter" font-weight="700" font-size="136" letter-spacing="-6">Homie</text>
-<text x="432" y="367" fill="#64FBC6" font-family="Inter" font-weight="700" font-size="94" letter-spacing="12">DNS</text>`)
-png('feature',1024,brand+'/feature.png')
+function png(name, width, file) {
+  mkdirSync(dirname(file), {recursive: true})
+  execFileSync('rsvg-convert', ['-w', String(width), `${brand}/${name}.svg`, '-o', file])
+  execFileSync('magick', [file, '-strip', '-depth', '8', '-define', 'png:exclude-chunks=date,time', 'PNG24:' + file])
+}
+
+svg('mark', 100, 100, glyph('m'))
+// The launcher icon as a square: the 72 dp a launcher shows, at 512 px.
+const k = 512 / shown
+svg('icon', 512, 512, `${defs}
+<rect width="512" height="512" fill="url(#tile)"/>
+${glyph('m', (inset - edge) * k, (inset - edge) * k, size * k)}`)
+png('icon', 512, 'docs/icon.png')
+
+// The Android TV launcher banner, 320 x 180 dp, with the app's name in it.
+svg('tv', 1280, 720, `${defs}
+<rect width="1280" height="720" fill="url(#tile)"/>
+${halo(950, 510, 760, 583, 0.61)}
+${flow(-25, 57, 0.655, 0.87)}
+${glyph('m', 113, 193, 330)}
+${word(488, 410, 136)}`)
+png('tv', 320, `${res}/drawable-xhdpi/banner.png`)
+png('tv', 1280, `${brand}/tv-banner.png`)
+
+svg('feature', 1024, 500, `${defs}
+<rect width="1024" height="500" fill="url(#tile)"/>
+${halo(788, 260, 676, 500, 1)}
+${flow(-40, -142, 0.664, 0.8)}
+${glyph('m', 652, 84, 324)}
+${word(70, 232, 95)}
+<text x="75" y="307" font-family="${sans}" font-size="30" letter-spacing="-0.6" fill="${ink}">Choose the DNS server your TV uses.</text>`)
+png('feature', 1024, `${brand}/feature.png`)
