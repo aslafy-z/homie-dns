@@ -90,6 +90,21 @@ data class NetworkRule(val kind: MatchKind, val value: String, val choice: Choic
         MatchKind.ROUTER -> "Network with router $value"
         MatchKind.ETHERNET -> "Ethernet"
       }
+
+  companion object {
+    /**
+     * [raw] as a value to recognize a network by [kind], trimmed, or null when it cannot be one:
+     * a Wi-Fi name is 1 to 32 bytes without control characters, a router an IPv4 address.
+     */
+    fun valueOf(kind: MatchKind, raw: String): String? {
+      val v = raw.trim()
+      return when (kind) {
+        MatchKind.WIFI -> v.takeIf { it.isNotEmpty() && it.toByteArray().size <= 32 && it.none(Char::isISOControl) }
+        MatchKind.ROUTER -> v.takeIf { Addresses.isIpv4(it) }
+        MatchKind.ETHERNET -> ""
+      }
+    }
+  }
 }
 
 /** Why HomieDNS is off although the user had turned it on. */
@@ -134,6 +149,27 @@ data class Config(
     if (ruleFor(info) != null) return this
     val (kind, value) = info.key() ?: return this
     return copy(rules = rules + NetworkRule(kind, value, choiceFor(info)))
+  }
+
+  /** The place in the list of the network recognized by [kind] and [value], or -1. Any Ethernet rule is the wired one. */
+  fun indexOf(kind: MatchKind, value: String): Int =
+    rules.indexOfFirst { it.kind == kind && (kind == MatchKind.ETHERNET || it.value == value) }
+
+  /** Saves a network the device need not be on, with [choice]; a network already saved keeps its own. */
+  fun withRule(kind: MatchKind, value: String, choice: Choice): Config {
+    if (indexOf(kind, value) >= 0) return this
+    return copy(rules = rules + NetworkRule(kind, value, choice))
+  }
+
+  /** What to offer when adding a network by [kind]: the current network's Wi-Fi name or router, unless saved that way. */
+  fun suggestion(info: NetworkInfo?, kind: MatchKind): String? {
+    val v =
+      when (kind) {
+        MatchKind.WIFI -> info?.ssid
+        MatchKind.ROUTER -> info?.router
+        MatchKind.ETHERNET -> null
+      }
+    return v?.takeIf { indexOf(kind, it) < 0 }
   }
 
   fun withChoiceAt(index: Int, choice: Choice): Config =

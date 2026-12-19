@@ -91,6 +91,60 @@ class ConfigTest {
     assertEquals("adguard", c.without(0).choiceFor(home).preset)
     assertEquals(Choice(), c.without(0).without(0).choiceFor(home))
   }
+
+  @Test
+  fun `a network the device is not on is saved by name or router and then matches`() {
+    val c =
+      Config()
+        .withRule(MatchKind.WIFI, "Cafe Wifi", Choice(Mode.PRESET, preset = "quad9"))
+        .withRule(MatchKind.ROUTER, "198.51.100.1", Choice(Mode.PRESET, preset = "adguard"))
+    assertEquals(0, c.indexOf(MatchKind.WIFI, "Cafe Wifi"))
+    assertEquals(1, c.indexOf(MatchKind.ROUTER, "198.51.100.1"))
+    assertEquals("quad9", c.choiceFor(NetworkInfo(wifi = true, ssid = "Cafe Wifi", router = "192.0.2.1")).preset)
+    assertEquals("adguard", c.choiceFor(NetworkInfo(ethernet = true, router = "198.51.100.1")).preset)
+    assertEquals(Choice(), c.choiceFor(NetworkInfo(wifi = true, ssid = "cafe wifi")))
+    assertEquals(c, Config.decode(c.encode()))
+  }
+
+  @Test
+  fun `a network already saved is not saved twice and keeps its choice`() {
+    val c = Config().withRule(MatchKind.WIFI, "Cafe Wifi", Choice(Mode.PRESET))
+    assertEquals(c, c.withRule(MatchKind.WIFI, "Cafe Wifi", Choice(Mode.CUSTOM_IP, customIp = "192.0.2.53")))
+    // The same text by another kind is another network.
+    assertEquals(2, c.withRule(MatchKind.ROUTER, "Cafe Wifi", Choice()).rules.size)
+    val wired = Config().withOwnEntry(NetworkInfo(ethernet = true))
+    assertEquals(0, wired.indexOf(MatchKind.ETHERNET, ""))
+    assertEquals(wired, wired.withRule(MatchKind.ETHERNET, "", Choice(Mode.PRESET)))
+    assertEquals(-1, wired.indexOf(MatchKind.WIFI, "Cafe Wifi"))
+  }
+
+  @Test
+  fun `a typed name or router is trimmed and checked`() {
+    assertEquals("Cafe Wifi", NetworkRule.valueOf(MatchKind.WIFI, "  Cafe Wifi "))
+    assertEquals(null, NetworkRule.valueOf(MatchKind.WIFI, "   "))
+    assertEquals(null, NetworkRule.valueOf(MatchKind.WIFI, "Cafe\tWifi"))
+    assertEquals("x".repeat(32), NetworkRule.valueOf(MatchKind.WIFI, "x".repeat(32)))
+    assertEquals(null, NetworkRule.valueOf(MatchKind.WIFI, "x".repeat(33)))
+    // A Wi-Fi name is at most 32 bytes, not characters.
+    assertEquals(null, NetworkRule.valueOf(MatchKind.WIFI, "é".repeat(17)))
+    assertEquals("192.0.2.1", NetworkRule.valueOf(MatchKind.ROUTER, " 192.0.2.1 "))
+    assertEquals(null, NetworkRule.valueOf(MatchKind.ROUTER, "192.0.2"))
+    assertEquals(null, NetworkRule.valueOf(MatchKind.ROUTER, "2001:db8::1"))
+    assertEquals("", NetworkRule.valueOf(MatchKind.ETHERNET, "anything"))
+  }
+
+  @Test
+  fun `adding a network suggests the current one unless it is saved`() {
+    assertEquals("home", Config().suggestion(home, MatchKind.WIFI))
+    assertEquals("192.168.1.1", Config().suggestion(home, MatchKind.ROUTER))
+    assertEquals(null, Config().suggestion(cafe, MatchKind.WIFI))
+    assertEquals(null, Config().suggestion(null, MatchKind.ROUTER))
+    assertEquals(null, Config().suggestion(wired, MatchKind.ETHERNET))
+    val saved = Config().withOwnEntry(home)
+    assertEquals(null, saved.suggestion(home, MatchKind.WIFI))
+    // Saved by its name, the network can still be added by its router.
+    assertEquals("192.168.1.1", saved.suggestion(home, MatchKind.ROUTER))
+  }
 }
 
 class AddressesTest {
