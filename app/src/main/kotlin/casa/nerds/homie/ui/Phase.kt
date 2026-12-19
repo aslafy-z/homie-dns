@@ -21,6 +21,9 @@ enum class Phase {
 
   /** Off: Android or another VPN took the tunnel away. */
   REVOKED,
+
+  /** Off for now: turned on, waiting for another app's VPN to go. */
+  PAUSED,
   STARTING,
   ON,
 
@@ -44,6 +47,7 @@ enum class Phase {
         State.ON -> if (block == Block.NONE) ON else BLOCKED
         State.OFFLINE -> OFFLINE
         State.ERROR -> TROUBLE
+        State.PAUSED -> PAUSED
         State.OFF ->
           when {
             declined -> DECLINED

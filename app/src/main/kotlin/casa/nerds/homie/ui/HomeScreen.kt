@@ -48,10 +48,11 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onFix: ()
   val switch = remember { FocusRequester() }
   val dns = remember { FocusRequester() }
   val advanced = remember { FocusRequester() }
-  val blocked = phase == Phase.BLOCKED
+  // A warning with a button under it: the setting that lifts a block, or taking the VPN slot back.
+  val fix = phase == Phase.BLOCKED || phase == Phase.PAUSED
   val start =
     remember {
-      val shown = Home.entries.filter { (it != Home.UPDATE || ready) && (it != Home.FIX || blocked) }
+      val shown = Home.entries.filter { (it != Home.UPDATE || ready) && (it != Home.FIX || fix) }
       if (slot.key == Home.UPDATE && !ready) Home.ADVANCED else slot.start(Home.SWITCH, shown)
     }
   // The update row goes away once the install starts: the focus it had moves to the row above it.
@@ -66,7 +67,7 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onFix: ()
       color =
         when {
           phase == Phase.ON -> Palette.mintLight
-          phase == Phase.OFFLINE || phase == Phase.TROUBLE || phase == Phase.BLOCKED -> Palette.warning
+          phase == Phase.OFFLINE || phase == Phase.TROUBLE || phase == Phase.BLOCKED || phase == Phase.PAUSED -> Palette.warning
           else -> Palette.text
         },
       modifier = modifier,
@@ -79,7 +80,7 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onFix: ()
       when (phase) {
         Phase.ON -> Bead.ON
         Phase.STARTING -> Bead.STARTING
-        Phase.OFFLINE, Phase.TROUBLE, Phase.BLOCKED -> Bead.WARNING
+        Phase.OFFLINE, Phase.TROUBLE, Phase.BLOCKED, Phase.PAUSED -> Bead.WARNING
         else -> Bead.OFF
       }
     PowerSwitch(bead, Labels.state(phase), onToggle, modifier.slot(slot, Home.SWITCH, start == Home.SWITCH, switch), width = if (layout.wide) 148.dp else 124.dp)
@@ -88,8 +89,9 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onFix: ()
   @Composable
   fun Destination(toRows: Modifier = Modifier) {
     Text(Labels.explain(phase, model.device, status.message, status.block), style = type.text, color = if (phase.warns) Palette.warning else Palette.secondary, maxLines = 5, overflow = TextOverflow.Ellipsis)
-    // The warning comes with the way out of it: the Android setting that lifts the restriction.
-    if (blocked) PillButton(Labels.fix(status.block), onFix, toRows.padding(top = 16.dp).slot(slot, Home.FIX, start == Home.FIX))
+    // The warning comes with the way out of it: the Android setting that lifts the restriction,
+    // or, while paused, taking the VPN slot from the other app (never done without this press).
+    if (fix) PillButton(if (phase == Phase.PAUSED) Labels.TAKE else Labels.fix(status.block), onFix, toRows.padding(top = 16.dp).slot(slot, Home.FIX, start == Home.FIX))
     if (phase != Phase.ON) return
     val (name, rest) = Labels.destination(status.upstream)
     Spacer(Modifier.height(6.dp))
@@ -168,7 +170,7 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onFix: ()
               Modifier.focusProperties {
                 right = dns
                 up = FocusRequester.Cancel
-                if (!blocked) down = FocusRequester.Cancel
+                if (!fix) down = FocusRequester.Cancel
               }
             )
             Spacer(Modifier.width(26.dp))

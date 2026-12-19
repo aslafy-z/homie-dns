@@ -33,6 +33,7 @@ import casa.nerds.homie.config.Planner
 import casa.nerds.homie.dns.Totals
 import casa.nerds.homie.net.NetworkWatcher
 import casa.nerds.homie.net.Underlying
+import casa.nerds.homie.net.Vpns
 import casa.nerds.homie.update.UpdateJob
 import casa.nerds.homie.update.UpdateState
 import casa.nerds.homie.update.Updater
@@ -171,7 +172,8 @@ class AppModel(private val app: Context) {
 
   private fun missing(step: Step): Boolean =
     when (step) {
-      Step.VPN -> VpnService.prepare(app) != null
+      // prepare() would take the slot from another app's VPN: while one is up, there is no asking.
+      Step.VPN -> Vpns.other(app) == null && VpnService.prepare(app) != null
       Step.LOCAL_NETWORK ->
         Build.VERSION.SDK_INT >= 37 &&
           app.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED &&
@@ -328,13 +330,18 @@ class AppModel(private val app: Context) {
       else -> Unit
     }
 
-  /** Call once the system's VPN consent is granted. */
-  fun turnOn() {
+  /** Call once the system's VPN consent is granted, or while another app's VPN is up: the service then waits for it to go. */
+  fun turnOn() = start(DnsVpnService.ACTION_START)
+
+  /** Call once the system's VPN consent is granted, to take the slot from another app's VPN. */
+  fun take() = start(DnsVpnService.ACTION_TAKE)
+
+  private fun start(action: String) {
     declined = false
     config = config.copy(enabled = true, halt = Halt.NONE)
     ConfigStore.write(app, config)
     status = Status(state = State.STARTING)
-    app.startForegroundService(DnsVpnService.intent(app, DnsVpnService.ACTION_START))
+    app.startForegroundService(DnsVpnService.intent(app, action))
   }
 
   fun turnOff() {

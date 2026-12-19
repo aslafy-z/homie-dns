@@ -13,6 +13,7 @@ import android.os.Process
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import casa.nerds.homie.net.Vpns
 
 class MainActivity : ComponentActivity() {
   private lateinit var model: AppModel
@@ -36,9 +37,13 @@ class MainActivity : ComponentActivity() {
   private val consent =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
       awaiting = false
-      if (r.resultCode == Activity.RESULT_OK) model.turnOn() else model.consentRefused()
+      if (r.resultCode != Activity.RESULT_OK) model.consentRefused() else if (taking) model.take() else model.turnOn()
+      taking = false
       model.refreshSteps()
     }
+
+  /** The consent being asked is for taking the slot from another app's VPN. */
+  private var taking = false
 
   // Back from a system settings screen: what it was opened for may be allowed now.
   private val settings =
@@ -51,17 +56,32 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     model = AppModel(applicationContext)
-    setContent { HomieTheme { App(model, ::requestOn, ::askWifiNames, openAppSettings = { openSettings(appDetails()) }, onStep = ::ask) } }
+    setContent { HomieTheme { App(model, ::requestOn, ::takeOver, ::askWifiNames, openAppSettings = { openSettings(appDetails()) }, onStep = ::ask) } }
   }
 
   private fun requestOn() {
+    // prepare() would take the slot from another app's VPN: turned on now, the service waits for it.
+    if (Vpns.other(this) != null) {
+      model.turnOn()
+      return
+    }
+    withConsent(taking = false)
+  }
+
+  /** The button under the paused warning: takes the slot from the other app's VPN, which stops. */
+  private fun takeOver() = withConsent(taking = true)
+
+  private fun withConsent(taking: Boolean) {
     // The system asks once; after that prepare() returns null.
     val ask = VpnService.prepare(this)
-    if (ask == null) {
-      model.turnOn()
-    } else {
-      awaiting = true
-      consent.launch(ask)
+    when {
+      ask != null -> {
+        awaiting = true
+        this.taking = taking
+        consent.launch(ask)
+      }
+      taking -> model.take()
+      else -> model.turnOn()
     }
   }
 

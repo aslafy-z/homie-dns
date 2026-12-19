@@ -19,12 +19,18 @@ enum class State {
 
   /** The tunnel is up and the choice gives no server on this network ([Status.message] says why): queries fail. */
   ERROR,
+
+  /**
+   * No tunnel, though HomieDNS is turned on: another app's VPN holds the one VPN slot Android has.
+   * [Status.message] names that app when it is known. HomieDNS resumes once that VPN is gone.
+   */
+  PAUSED,
 }
 
 /** What the VPN process tells the screen. Sent across processes as text ([encode]/[decode]). */
 data class Status(
   val state: State = State.OFF,
-  /** In [State.ERROR], why there is nowhere to forward to; empty otherwise. */
+  /** In [State.ERROR], why there is nowhere to forward to; in [State.PAUSED], the app whose VPN runs, when known; empty otherwise. */
   val message: String = "",
   /** Where queries go, e.g. "Router · 192.168.0.253". */
   val upstream: String = "",
@@ -63,6 +69,7 @@ data class Status(
         State.ON -> if (block == Block.NONE) "DNS forwarding is on" else "Android is blocking HomieDNS's network access"
         State.OFFLINE -> "No network · DNS forwarding will resume"
         State.ERROR -> message.ifEmpty { "DNS forwarding needs attention" }
+        State.PAUSED -> "Paused while ${message.ifEmpty { "another app" }} uses the VPN"
       }
 
   companion object {

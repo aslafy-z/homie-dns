@@ -77,7 +77,7 @@ private class Entry(val screen: Screen) {
 }
 
 @Composable
-fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAppSettings: () -> Unit, onStep: (Step) -> Unit) {
+fun App(model: AppModel, requestOn: () -> Unit, takeOver: () -> Unit, askWifiNames: () -> Unit, openAppSettings: () -> Unit, onStep: (Step) -> Unit) {
   var stack by remember { mutableStateOf(listOf(Entry(Screen.Home))) }
   fun push(s: Screen) {
     stack = stack + Entry(s)
@@ -142,8 +142,12 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAp
                     }
                   },
                   onFix = {
-                    val steps = if (model.status.block == Block.LOCAL_NETWORK) setOf(Step.LOCAL_NETWORK) else setOf(Step.BATTERY, Step.DATA)
-                    if (model.steps.any { it in steps }) push(Screen.Setup(steps, closes = true)) else openAppSettings()
+                    if (model.phase == Phase.PAUSED) {
+                      takeOver()
+                    } else {
+                      val steps = if (model.status.block == Block.LOCAL_NETWORK) setOf(Step.LOCAL_NETWORK) else setOf(Step.BATTERY, Step.DATA)
+                      if (model.steps.any { it in steps }) push(Screen.Setup(steps, closes = true)) else openAppSettings()
+                    }
                   },
                   onPicker = { push(Screen.Picker(Target.Here)) },
                   onRecent = { push(Screen.Recent) },

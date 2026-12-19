@@ -30,13 +30,14 @@ object Labels {
       Phase.STARTING -> "Starting"
       Phase.OFFLINE -> "No network"
       Phase.TROUBLE, Phase.BLOCKED -> "Needs attention"
-      Phase.OFF, Phase.DECLINED, Phase.NO_CONSENT, Phase.REVOKED -> "Off"
+      Phase.OFF, Phase.DECLINED, Phase.NO_CONSENT, Phase.REVOKED, Phase.PAUSED -> "Off"
     }
 
   /**
    * The sentence under the switch. On, it introduces the destination and speaks of the system's
    * DNS only: an app that resolves names itself, over its own HTTPS, does not go through it.
-   * [message] is the VPN process's reason when the choice gives no server.
+   * [message] is the VPN process's reason when the choice gives no server, or the app whose VPN
+   * runs while paused (empty when unknown).
    */
   fun explain(p: Phase, device: String, message: String, block: Block = Block.NONE): String =
     when (p) {
@@ -50,9 +51,13 @@ object Labels {
       Phase.DECLINED -> "VPN permission was declined. Turn on to try again."
       Phase.NO_CONSENT -> "HomieDNS no longer has the VPN permission. Turn on to allow it again."
       Phase.REVOKED -> "Android or another VPN turned HomieDNS off."
+      Phase.PAUSED -> "${message.ifEmpty { "Another app" }} is using the VPN. Android runs one VPN at a time, so HomieDNS waits until it stops."
       Phase.OFFLINE -> "Reconnect to Wi-Fi or Ethernet. DNS forwarding will resume."
       Phase.TROUBLE -> "${message.ifEmpty { "No DNS server to forward to" }}. Choose a different DNS server."
     }
+
+  /** The button under the paused warning: it takes the VPN slot from the other app on purpose. */
+  const val TAKE = "Use HomieDNS instead"
 
   /** The button under the warning that Android blocks the forwarder: what it opens. */
   fun fix(block: Block): String = if (block == Block.LOCAL_NETWORK) "Allow local network" else "Open Android settings"

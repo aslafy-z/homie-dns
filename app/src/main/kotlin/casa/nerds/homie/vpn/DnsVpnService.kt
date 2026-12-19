@@ -42,6 +42,10 @@ import casa.nerds.homie.dns.Upstream
 import casa.nerds.homie.net.AndroidNet
 import casa.nerds.homie.net.NetworkWatcher
 import casa.nerds.homie.net.Underlying
+import casa.nerds.homie.net.Vpns
+import casa.nerds.homie.slot.OtherVpn
+import casa.nerds.homie.slot.Turn
+import casa.nerds.homie.slot.VpnLink
 import casa.nerds.homie.ui.MainActivity
 import java.io.File
 import java.io.FileDescriptor
@@ -77,6 +81,10 @@ class DnsVpnService : VpnService() {
   private var scope = ""
   private var local = false
   private var noticed = ""
+
+  /** While paused: follows the VPN networks, and whether another app's VPN was seen since the pause began. */
+  private var vpns: Vpns.Watcher? = null
+  private var seen = false
 
   private val totals by lazy { totals(this) }
   private var saved = Totals()
@@ -114,23 +122,43 @@ class DnsVpnService : VpnService() {
         stop()
         return START_NOT_STICKY
       }
-      ACTION_RELOAD -> if (tun != null) reload() else stopSelf()
+      ACTION_RELOAD ->
+        when {
+          tun != null -> reload()
+          state == State.PAUSED -> config = ConfigStore.read(this)
+          else -> stopSelf()
+        }
+      // The user chose to take the slot from the VPN that holds it.
+      ACTION_TAKE -> start(take = true)
       // ACTION_START, always-on VPN (android.net.VpnService) and a restart after the process died.
       else -> start()
     }
     return START_STICKY
   }
 
-  private fun start() {
+  private fun start(take: Boolean = false) {
     if (tun != null) {
       goForeground()
       reload()
       return
     }
+    config = ConfigStore.read(this)
+    if (!take) {
+      Vpns.other(this)?.let {
+        pause(it)
+        return
+      }
+    }
+    unpause()
     state = State.STARTING
     goForeground()
-    config = ConfigStore.read(this)
     push()
+    // Makes this app the VPN's owner again after another one was; it asks nothing once consented.
+    if (prepare(this) != null) {
+      ConfigStore.write(this, config.copy(enabled = false, halt = Halt.NO_CONSENT))
+      stop()
+      return
+    }
     val fd =
       try {
         Builder()
@@ -241,7 +269,8 @@ class DnsVpnService : VpnService() {
     }
   }
 
-  private fun stop() {
+  /** Closes the tunnel and what forwards through it; the service itself stays. */
+  private fun close() {
     val pipe = wake
     wake = null
     pipe?.let { quietly { Os.write(it[1], byteArrayOf(1), 0, 1) } }
@@ -256,25 +285,105 @@ class DnsVpnService : VpnService() {
     watcher?.stop()
     watcher = null
     underlying = null
-    state = State.OFF
-    message = ""
     label = ""
     scope = ""
     save()
+  }
+
+  private fun stop() {
+    close()
+    unpause()
+    state = State.OFF
+    message = ""
     log.reset()
     push()
     if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
     stopSelf()
   }
 
+  /**
+   * Waits, with no tunnel, while another app's VPN holds the slot: [other] is that VPN, or null
+   * right after a revoke, before the VPN that took the slot is up. The service stays in the
+   * foreground to notice when the slot is free again.
+   */
+  private fun pause(other: VpnLink?) {
+    Log.i(TAG, if (other != null) "paused: another app's VPN is up" else "paused: revoked")
+    state = State.PAUSED
+    seen = other != null
+    message = other?.let { Vpns.name(this, it) }.orEmpty()
+    goForeground()
+    if (vpns == null) vpns = Vpns.Watcher(this, main) { lookSoon() }.also { it.start() }
+    main.removeCallbacks(lookAgain)
+    main.postDelayed(lookAgain, POLL_MS)
+    main.removeCallbacks(giveUp)
+    if (!seen) main.postDelayed(giveUp, GRACE_MS)
+    push()
+  }
+
+  private fun unpause() {
+    vpns?.stop()
+    vpns = null
+    main.removeCallbacks(lookAgain)
+    main.removeCallbacks(giveUp)
+    seen = false
+  }
+
+  /** Looks once the VPN networks have settled: a VPN that reconnects is gone only for a moment. */
+  private fun lookSoon() {
+    main.removeCallbacks(lookAgain)
+    main.postDelayed(lookAgain, SETTLE_MS)
+  }
+
+  private val lookAgain = Runnable { look() }
+
+  private fun look() {
+    if (state != State.PAUSED) return
+    val other = Vpns.other(this)
+    when (OtherVpn.turn(other != null, seen)) {
+      Turn.PAUSE -> {
+        if (!seen) {
+          seen = true
+          main.removeCallbacks(giveUp)
+        }
+        val name = other?.let { Vpns.name(this, it) }.orEmpty()
+        if (name != message) {
+          message = name
+          showNotice()
+          push()
+        }
+      }
+      Turn.RESUME -> {
+        Log.i(TAG, "resuming: the other VPN is gone")
+        start()
+        return
+      }
+      Turn.WAIT -> Unit
+    }
+    // Callbacks miss a VPN that leaves this app out of its routes: look again now and then.
+    main.postDelayed(lookAgain, POLL_MS)
+  }
+
+  /** Revoked, and no other VPN came up: the user or Android turned HomieDNS off. */
+  private val giveUp = Runnable {
+    if (state == State.PAUSED && !seen) {
+      ConfigStore.write(this, ConfigStore.read(this).copy(enabled = false, halt = Halt.REVOKED))
+      stop()
+    }
+  }
+
   override fun onRevoke() {
-    // Another VPN started, or the user turned this one off in the system settings.
-    ConfigStore.write(this, ConfigStore.read(this).copy(enabled = false, halt = Halt.REVOKED))
-    stop()
+    // Another app's VPN took the slot, or the user turned this one off in Android's settings.
+    // Called on a binder thread.
+    main.post {
+      if (tun != null) {
+        close()
+        pause(Vpns.other(this))
+      }
+    }
   }
 
   override fun onDestroy() {
-    if (tun != null) stop()
+    if (tun != null || state == State.PAUSED) stop()
     super.onDestroy()
   }
 
@@ -357,6 +466,7 @@ class DnsVpnService : VpnService() {
     const val ACTION_START = "casa.nerds.homie.START"
     const val ACTION_STOP = "casa.nerds.homie.STOP"
     const val ACTION_RELOAD = "casa.nerds.homie.RELOAD"
+    const val ACTION_TAKE = "casa.nerds.homie.TAKE"
     const val ACTION_BIND = "casa.nerds.homie.STATUS"
     const val MSG_REGISTER = 1
     const val MSG_UNREGISTER = 2
@@ -367,15 +477,22 @@ class DnsVpnService : VpnService() {
     private const val CHANNEL = "status"
     private const val NOTIFICATION_ID = 1
     private const val PUSH_DELAY_MS = 500L
+
+    /** While paused: how long the VPN networks stay unchanged before a look, and how often to look anyway. */
+    private const val SETTLE_MS = 1_500L
+    private const val POLL_MS = 30_000L
+
+    /** After a revoke, how long the VPN that took the slot has to come up before HomieDNS counts as turned off. */
+    private const val GRACE_MS = 20_000L
     private const val SAVE_DELAY_MS = 10_000L
 
     /** Large enough for any DNS answer over UDP; only DNS ever enters the tunnel. */
     private const val MTU = 16384
 
     // Private addresses unlikely to clash with a home network.
-    private const val TUN4 = "10.111.222.2"
+    private const val TUN4 = OtherVpn.OWN4
     const val DNS4 = "10.111.222.1"
-    private const val TUN6 = "fd00:c0c4:d25::2"
+    private const val TUN6 = OtherVpn.OWN6
     const val DNS6 = "fd00:c0c4:d25::1"
 
     /** Where the VPN process keeps the all-time totals; the screen reads them there when it opens. */

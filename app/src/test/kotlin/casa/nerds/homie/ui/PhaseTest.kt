@@ -55,6 +55,18 @@ class PhaseTest {
     assertEquals("Needs attention", Labels.state(Phase.TROUBLE))
     assertEquals("Needs attention", Labels.state(Phase.BLOCKED))
     assertEquals("No network", Labels.state(Phase.OFFLINE))
+    assertEquals("Off", Labels.state(Phase.PAUSED))
+    assertTrue(Phase.PAUSED.warns)
+  }
+
+  @Test
+  fun `paused wins over why it was off before, and names the other app when known`() {
+    for (halt in Halt.entries) for (declined in listOf(false, true)) assertEquals(Phase.PAUSED, Phase.of(State.PAUSED, halt, declined))
+    assertEquals(
+      "Tailscale is using the VPN. Android runs one VPN at a time, so HomieDNS waits until it stops.",
+      Labels.explain(Phase.PAUSED, "TV", "Tailscale"),
+    )
+    assertTrue(Labels.explain(Phase.PAUSED, "TV", "").startsWith("Another app is using the VPN."))
   }
 
   @Test

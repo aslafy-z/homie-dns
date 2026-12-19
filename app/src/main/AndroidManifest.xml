@@ -32,6 +32,8 @@
     <intent>
       <action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" />
     </intent>
+    <!-- To name Tailscale when its VPN is the one HomieDNS waits for. -->
+    <package android:name="com.tailscale.ipn" />
   </queries>
 
   <application

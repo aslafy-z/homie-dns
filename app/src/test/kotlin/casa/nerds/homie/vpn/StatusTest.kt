@@ -93,7 +93,14 @@ class StatusTest {
     assertEquals("No network · DNS forwarding will resume", Status(State.OFFLINE).notice)
     assertEquals("No IPv4 DNS server found on this network", Status(State.ERROR, "No IPv4 DNS server found on this network").notice)
     assertEquals("Android is blocking HomieDNS's network access", Status(State.ON, block = Block.BACKGROUND).notice)
+    assertEquals("Paused while Tailscale uses the VPN", Status(State.PAUSED, "Tailscale").notice)
+    assertEquals("Paused while another app uses the VPN", Status(State.PAUSED).notice)
     // Never "on" for a tunnel with nowhere to forward to.
-    for (state in listOf(State.OFF, State.STARTING, State.OFFLINE, State.ERROR)) assertFalse(Status(state).notice.endsWith("is on"))
+    for (state in listOf(State.OFF, State.STARTING, State.OFFLINE, State.ERROR, State.PAUSED)) assertFalse(Status(state).notice.endsWith("is on"))
+  }
+
+  @Test
+  fun `paused crosses with the name of the other app`() {
+    assertEquals(Status(State.PAUSED, "Tailscale"), Status.decode(Status(State.PAUSED, "Tailscale").encode()))
   }
 }
