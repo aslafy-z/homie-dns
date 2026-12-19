@@ -22,7 +22,10 @@ runtime dependency.
   app is not a traffic VPN, and the forwarder only speaks UDP port 53.
 - Upstream sockets are bound to the physical network (`net/AndroidNet.kt`) and the app is
   excluded from its own VPN, so a query can never loop back into the tunnel.
-- Nothing about queries is written to disk; the recent list is in memory in the VPN process.
+- Nothing about a query is written to disk: no name, no time, no answer. The recent list and
+  the counts of the session are in memory in the VPN process. The one file about queries is
+  `files/stats.txt` (`dns/Totals.kt`), written by the VPN process and read by the screen when
+  it opens: the all-time totals, two numbers (queries, failures) and nothing else.
 
 ## Conventions
 
