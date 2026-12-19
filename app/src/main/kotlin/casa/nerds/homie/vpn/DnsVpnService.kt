@@ -146,12 +146,13 @@ class DnsVpnService : VpnService() {
     val pipe = Os.pipe()
     wake = pipe
     workers = ThreadPoolExecutor(1, 4, 30, TimeUnit.SECONDS, ArrayBlockingQueue(64), ThreadPoolExecutor.DiscardOldestPolicy())
-    Thread({ readLoop(fd.fileDescriptor, pipe[0]) }, "tun-reader").start()
+    // The upstream first, then the reader: the first queries arrive as soon as the tunnel is up.
     watcher = NetworkWatcher(this, main) { u ->
       underlying = u
       rebuild()
     }.also { it.start() }
     rebuild()
+    Thread({ readLoop(fd.fileDescriptor, pipe[0]) }, "tun-reader").start()
   }
 
   private fun reload() {

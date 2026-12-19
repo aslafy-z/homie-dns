@@ -68,6 +68,17 @@ class NetworkWatcher(private val context: Context, private val handler: Handler,
         .build()
     cm.registerNetworkCallback(request, callback, handler)
     registered = true
+    // The first callbacks come a moment later; until then a VPN that just started would have no
+    // DNS server and fail the queries apps send right away. Read the networks there are now.
+    @Suppress("DEPRECATION")
+    for (n in cm.allNetworks) {
+      val c = cm.getNetworkCapabilities(n) ?: continue
+      val lp = cm.getLinkProperties(n) ?: continue
+      if (c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) || !c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+      caps.putIfAbsent(n, c)
+      links.putIfAbsent(n, lp)
+    }
+    publish()
   }
 
   fun stop() {
