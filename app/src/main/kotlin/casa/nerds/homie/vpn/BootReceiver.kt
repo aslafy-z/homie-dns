@@ -9,7 +9,8 @@ import casa.nerds.homie.update.Updater
 
 /**
  * Turns the VPN back on after a reboot or an app update, if it was on. The service checks the
- * consent itself, and waits while another app's VPN is up.
+ * consent itself, and waits while another app's VPN is up; after a reboot it first gives VPN
+ * apps that connect at boot a moment to come up.
  */
 class BootReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
@@ -17,6 +18,7 @@ class BootReceiver : BroadcastReceiver() {
     // The daily update check, for builds that update themselves (a no-op when already set).
     if (Updater.get(context).let { it.available && it.automatic }) UpdateJob.schedule(context)
     if (!ConfigStore.read(context).enabled) return
-    context.startForegroundService(DnsVpnService.intent(context, DnsVpnService.ACTION_START))
+    val action = if (intent.action == Intent.ACTION_BOOT_COMPLETED) DnsVpnService.ACTION_BOOT else DnsVpnService.ACTION_START
+    context.startForegroundService(DnsVpnService.intent(context, action))
   }
 }

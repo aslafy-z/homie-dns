@@ -130,13 +130,26 @@ class DnsVpnService : VpnService() {
         }
       // The user chose to take the slot from the VPN that holds it.
       ACTION_TAKE -> start(take = true)
+      // A VPN app that connects at boot may have taken the slot without being up yet; a tunnel
+      // set up now would cut it. Starting a little later finds it up, and waits for it.
+      ACTION_BOOT ->
+        if (tun == null && state != State.PAUSED) {
+          main.removeCallbacks(bootStart)
+          state = State.STARTING
+          goForeground()
+          push()
+          main.postDelayed(bootStart, BOOT_DELAY_MS)
+        }
       // ACTION_START, always-on VPN (android.net.VpnService) and a restart after the process died.
       else -> start()
     }
     return START_STICKY
   }
 
+  private val bootStart = Runnable { if (state == State.STARTING && tun == null) start() }
+
   private fun start(take: Boolean = false) {
+    main.removeCallbacks(bootStart)
     if (tun != null) {
       goForeground()
       reload()
@@ -314,7 +327,7 @@ class DnsVpnService : VpnService() {
     goForeground()
     if (vpns == null) vpns = Vpns.Watcher(this, main) { lookSoon() }.also { it.start() }
     main.removeCallbacks(lookAgain)
-    main.postDelayed(lookAgain, POLL_MS)
+    main.postDelayed(lookAgain, if (seen) POLL_MS else SETTLE_MS)
     main.removeCallbacks(giveUp)
     if (!seen) main.postDelayed(giveUp, GRACE_MS)
     push()
@@ -359,8 +372,9 @@ class DnsVpnService : VpnService() {
       }
       Turn.WAIT -> Unit
     }
-    // Callbacks miss a VPN that leaves this app out of its routes: look again now and then.
-    main.postDelayed(lookAgain, POLL_MS)
+    // Callbacks miss a VPN that leaves this app out of its routes: look again now and then, and
+    // often while the VPN that took the slot is not seen yet.
+    main.postDelayed(lookAgain, if (seen) POLL_MS else SETTLE_MS)
   }
 
   /** Revoked, and no other VPN came up: the user or Android turned HomieDNS off. */
@@ -467,6 +481,7 @@ class DnsVpnService : VpnService() {
     const val ACTION_STOP = "casa.nerds.homie.STOP"
     const val ACTION_RELOAD = "casa.nerds.homie.RELOAD"
     const val ACTION_TAKE = "casa.nerds.homie.TAKE"
+    const val ACTION_BOOT = "casa.nerds.homie.BOOT"
     const val ACTION_BIND = "casa.nerds.homie.STATUS"
     const val MSG_REGISTER = 1
     const val MSG_UNREGISTER = 2
@@ -484,6 +499,9 @@ class DnsVpnService : VpnService() {
 
     /** After a revoke, how long the VPN that took the slot has to come up before HomieDNS counts as turned off. */
     private const val GRACE_MS = 20_000L
+
+    /** After a reboot, how long other VPN apps get to come up before HomieDNS looks. */
+    private const val BOOT_DELAY_MS = 10_000L
     private const val SAVE_DELAY_MS = 10_000L
 
     /** Large enough for any DNS answer over UDP; only DNS ever enters the tunnel. */
