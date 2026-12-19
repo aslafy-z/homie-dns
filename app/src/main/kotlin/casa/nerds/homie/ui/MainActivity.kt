@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.net.VpnService
@@ -119,16 +120,19 @@ class MainActivity : ComponentActivity() {
   override fun onStop() {
     model.detach()
     super.onStop()
-    // Leaving the screen ends this process: the VPN lives in its own (":vpn") and everything
-    // the screen needs is read again on the next start, so nothing is lost and the UI's memory
-    // (about 20 MB) is given back at once instead of whenever Android reclaims it.
-    if (!isChangingConfigurations && !awaiting) {
+    // On a TV, leaving the screen ends this process: the VPN lives in its own (":vpn") and
+    // everything the screen needs is read again on the next start, so nothing is lost and the
+    // UI's memory (about 20 MB) is given back at once on a 2 GB device. Phones keep the usual
+    // behavior: the app stays in Recents and Android reclaims its memory when it needs to.
+    if (isTv && !isChangingConfigurations && !awaiting) {
       finishAndRemoveTask()
       exiting = true
     }
   }
 
   private var exiting = false
+
+  private val isTv by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) }
 
   override fun onDestroy() {
     super.onDestroy()

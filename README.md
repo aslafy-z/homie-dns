@@ -100,7 +100,7 @@ The VPN runs in its own process with no UI code in use; the screen is a separate
   <img src="docs/readme/memory.png" width="100%" alt="Two processes: the screen, which exits as soon as you leave it, and the VPN, a DNS forwarder of about 7 MB, the only one that stays.">
 </p>
 
-The VPN runs in its own small process; the screen's process exits as soon as you leave it, so only the VPN stays in memory. Measured on the Android TV 12 emulator (x86, 2 GB) with a release build, after lookups and with the app in the background, the VPN process takes 7 MB (PSS).
+The VPN runs in its own small process. On a TV the screen's process exits as soon as you leave it, so only the VPN stays in memory; on a phone the app stays in Recents and Android reclaims the screen's memory when it needs to. Measured on the Android TV 12 emulator (x86, 2 GB) with a release build, after lookups and with the app in the background, the VPN process takes 7 MB (PSS).
 
 ## Permissions
 
