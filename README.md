@@ -1,5 +1,5 @@
 <h1 align="center">
-  <img src="docs/readme/hero.png" width="100%" alt="Homie DNS">
+  <img src="docs/readme/hero.png" width="100%" alt="HomieDNS">
 </h1>
 
 <p align="center">
@@ -23,12 +23,12 @@
   <a href="#build">Build</a>
 </p>
 
-Homie DNS sends every DNS lookup of your TV (or phone) to the server you choose: the one your router hands out, a public resolver, or your own. Arrows, OK and Back are all it needs, the text reads from 3 m, and it keeps about 7 MB of memory on a 2 GB TV.
+HomieDNS sends the system's DNS lookups of your TV (or phone) to the server you choose: the one your router hands out, a public resolver, or your own. Arrows, OK and Back are all it needs, the text reads from 3 m, and it keeps about 7 MB of memory on a 2 GB TV.
 
 ## Screens
 
 <p align="center">
-  <img src="docs/readme/screen-home.png" width="49%" alt="Home: on or off with one button, where lookups go, and the way to the DNS server, the recent queries and the advanced settings">
+  <img src="docs/readme/screen-home.png" width="49%" alt="Home: on or off with one switch, where the system's DNS goes, and the way to the DNS server, the recent queries and the advanced settings">
   <img src="docs/readme/screen-picker.png" width="49%" alt="DNS server: the router's, a public resolver or your own">
 </p>
 <p align="center">
@@ -49,14 +49,14 @@ Homie DNS sends every DNS lookup of your TV (or phone) to the server you choose:
 Many routers hand out a good IPv4 DNS server by DHCP (a Pi-hole, a home lab resolver that knows your local names), while the same network also advertises IPv6 DNS servers through router advertisements. Android uses both, so some lookups skip your resolver: local names fail and filtering leaks. Android TV has no setting to pick a DNS server, and Private DNS takes only a DNS-over-TLS hostname.
 
 <p align="center">
-  <img src="docs/readme/why.png" width="100%" alt="Without Homie DNS, the TV sends lookups both to the IPv4 DNS server from DHCP and to the IPv6 DNS servers from router advertisements. With Router, IPv4 only, every lookup goes to the IPv4 DNS server from DHCP and the IPv6 ones are ignored.">
+  <img src="docs/readme/why.png" width="100%" alt="Without HomieDNS, the TV sends lookups both to the IPv4 DNS server from DHCP and to the IPv6 DNS servers from router advertisements. With Router, IPv4 only, every lookup goes to the IPv4 DNS server from DHCP and the IPv6 ones are ignored.">
 </p>
 
-Homie DNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server and ignores the IPv6 ones. The Advanced screen shows every DNS server the network offers and which ones are in use.
+HomieDNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server and ignores the IPv6 ones. The Advanced screen shows every DNS server the network offers and which ones are in use.
 
 ## Features
 
-- **On and off** with one button; it comes back on by itself after a reboot or an update.
+- **On and off** with one switch; it comes back on by itself after a reboot or an update. The home screen says where the system's DNS goes, and says so plainly when it does not: no network, no usable DNS server, Android taking the VPN away or blocking it.
 - **DNS server**:
   - Router, IPv4 only (DHCP), or as the network sets it (every server it offers), read live from the network.
   - Cloudflare, Quad9, AdGuard, each over standard DNS, DNS-over-TLS or DNS-over-HTTPS.
@@ -71,7 +71,7 @@ Homie DNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server
 
 Download the APK of the [latest release](https://github.com/aslafy-z/homie-dns/releases/latest) (package `casa.nerds.homie`), or [`homie-dns-edge.apk`](https://github.com/aslafy-z/homie-dns/releases/download/edge/homie-dns-edge.apk), built from every change to `main` (HomieDNS Edge, package `casa.nerds.homie.edge`, installed next to the stable app). Install it with `adb install`, or with a file manager on the TV. Android runs one VPN at a time: turn any other VPN off first.
 
-After that the app keeps itself up to date from the channel it came from (edge or tagged releases). The first update asks to allow installs from Homie DNS and to confirm; from then on, on Android 12 or later, updates install without a prompt.
+After that the app keeps itself up to date from the channel it came from (edge or tagged releases). The first update asks to allow installs from HomieDNS and to confirm; from then on, on Android 12 or later, updates install without a prompt.
 
 The first time you turn it on, a short setup walks through what Android must allow, one step per page and only the steps your device needs: the VPN connection (press OK when Android asks), access to the local network on Android 17 or later, no battery restriction, unrestricted data when Data Saver is on and, optionally, the Wi-Fi name. Every step but the VPN one has a Skip and none of them keeps the VPN from turning on. **Advanced**, then **Android permissions**, opens the setup again.
 
@@ -80,10 +80,10 @@ If Android still refuses the connections lookups are forwarded from (they fail a
 ## How it works
 
 <p align="center">
-  <img src="docs/readme/how-it-works.png" width="100%" alt="Apps send their DNS lookups to a virtual DNS server, 10.111.222.1 and fd00:c0c4:d25::1. Homie DNS, a VPN that carries DNS only, forwards them from its own small process over Wi-Fi or Ethernet to the DNS server you chose, on port 53, DNS-over-TLS or DNS-over-HTTPS. The rest of the traffic never enters the tunnel.">
+  <img src="docs/readme/how-it-works.png" width="100%" alt="Apps send their DNS lookups to a virtual DNS server, 10.111.222.1 and fd00:c0c4:d25::1. HomieDNS, a VPN that carries DNS only, forwards them from its own small process over Wi-Fi or Ethernet to the DNS server you chose, on port 53, DNS-over-TLS or DNS-over-HTTPS. The rest of the traffic never enters the tunnel.">
 </p>
 
-Homie DNS is a VPN that carries DNS only. It tells Android to use a virtual DNS server (`10.111.222.1` and `fd00:c0c4:d25::1`) and routes only those two addresses into the tunnel, so the rest of the TV's traffic never touches it. Each query read from the tunnel is sent to the chosen server from a socket bound to the physical network (Wi-Fi or Ethernet), and the answer is written back. A query that fails gets a quick SERVFAIL, so apps do not hang.
+HomieDNS is a VPN that carries DNS only. It tells Android to use a virtual DNS server (`10.111.222.1` and `fd00:c0c4:d25::1`) and routes only those two addresses into the tunnel, so the rest of the TV's traffic never touches it. Each query read from the tunnel is sent to the chosen server from a socket bound to the physical network (Wi-Fi or Ethernet), and the answer is written back. A query that fails gets a quick SERVFAIL, so apps do not hang.
 
 The VPN runs in its own process with no UI code in use; the screen is a separate process that Android reclaims once you leave it.
 
@@ -107,7 +107,7 @@ The VPN runs in its own small process; the screen's process exits as soon as you
 | Permission | Why |
 |---|---|
 | VPN (asked by Android once) | to carry the device's DNS lookups; nothing else is routed into the tunnel |
-| Location (optional) | Android shows Wi-Fi names only to apps allowed to use the location; Homie DNS reads the name to tell networks apart and nothing else. Without it, networks are recognized by their router's address. |
+| Location (optional) | Android shows Wi-Fi names only to apps allowed to use the location; HomieDNS reads the name to tell networks apart and nothing else. Without it, networks are recognized by their router's address. |
 | Run at startup, foreground service | to come back on after a reboot or an update |
 | Nearby devices: local network (Android 17 and later) | to reach a DNS server on your own network, such as your router or a home lab resolver; Android refuses those connections otherwise. Asked in the setup when the chosen DNS server is on the local network. |
 | No battery restriction (optional) | so Android does not stop the VPN or cut its network access while it runs in the background. Asked in the setup, on devices that have the setting (most TVs do not). |
@@ -118,7 +118,8 @@ The VPN runs in its own small process; the screen's process exits as soon as you
 
 - DNS over TCP from apps to the virtual server is not answered; the system resolver uses UDP and only falls back to TCP for truncated answers, which the forwarder avoids by fetching the full answer itself.
 - With the system's Private DNS set to automatic, Android also tries DNS-over-TLS to the virtual server, fails, and keeps using plain DNS through the tunnel. Lookups are unaffected.
-- One VPN at a time: Homie DNS cannot run beside a traffic VPN app.
+- One VPN at a time: HomieDNS cannot run beside a traffic VPN app.
+- An app that resolves names itself, over its own DNS-over-HTTPS, does not ask the system's DNS: its lookups do not go through HomieDNS.
 
 ## Build
 

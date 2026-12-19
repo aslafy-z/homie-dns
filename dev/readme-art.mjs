@@ -14,10 +14,10 @@ const shots = 'docs/screenshots'
 const tmp = mkdtempSync(join(tmpdir(), 'readme-art-'))
 mkdirSync(out, {recursive: true})
 
-// The app's palette (ui/Theme.kt) and the artwork's own colors (dev/brand.mjs).
+// The app's palette (ui/Theme.kt), which is also the artwork's (dev/brand.mjs).
 const c = {
   bg: '#0E1116', surface: '#171C24', high: '#212833', text: '#E6EAF0', muted: '#A3ADBB',
-  accent: '#5EEAD4', ok: '#7EE7A8', warn: '#FFC46B', white: '#F2FFFC', mint: '#64FBC6', lime: '#DFFF29',
+  accent: '#64FBC6', ok: '#04D899', warn: '#FFC46B', white: '#E6EAF0', mint: '#64FBC6', lime: '#DFFF29',
 }
 const sans = "Inter, 'Adwaita Sans', 'DejaVu Sans', sans-serif"
 const mono = "'Adwaita Mono', 'DejaVu Sans Mono', monospace"
@@ -38,7 +38,7 @@ function icon(id, x, y, size) {
 
 const defs = `<defs>
 <linearGradient id="card" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#131C24"/><stop offset="1" stop-color="#0B0F14"/></linearGradient>
-<linearGradient id="teal" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0B6A61"/><stop offset=".45" stop-color="#04403A"/><stop offset="1" stop-color="#051C1F"/></linearGradient>
+<linearGradient id="teal" x1="0" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="#0C3F3C"/><stop offset=".5" stop-color="#062524"/><stop offset="1" stop-color="#041518"/></linearGradient>
 <radialGradient id="glow"><stop offset="0" stop-color="${c.accent}" stop-opacity=".30"/><stop offset=".6" stop-color="${c.accent}" stop-opacity=".07"/><stop offset="1" stop-color="${c.accent}" stop-opacity="0"/></radialGradient>
 <radialGradient id="halo"><stop offset="0" stop-color="${c.mint}" stop-opacity=".22"/><stop offset="1" stop-color="${c.mint}" stop-opacity="0"/></radialGradient>
 <linearGradient id="bezel" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4A5563"/><stop offset="1" stop-color="#1A2028"/></linearGradient>
@@ -119,8 +119,8 @@ const tagline = ['Pick the DNS server your Android TV uses,', 'from the sofa, wi
 const facts = ['Android TV and phones', 'DNS-only VPN', 'DoT and DoH', 'About 7 MB']
 
 function wordmark(x, y, size) {
-  return `<text x="${x}" y="${y}" font-family="${sans}" font-size="${size}" font-weight="700" letter-spacing="${-size * 0.035}">` +
-    `<tspan fill="${c.white}">Homie</tspan><tspan fill="${c.mint}" dx="${size * 0.22}">DNS</tspan></text>`
+  return `<text x="${x}" y="${y}" font-family="${sans}" font-size="${size}" font-weight="700" letter-spacing="${-size * 0.052}">` +
+    `<tspan fill="${c.white}">Homie</tspan><tspan fill="${c.mint}" dx="${size * 0.046}">DNS</tspan></text>`
 }
 
 // Hero: 1000 x 400 on the page, drawn at twice that.
@@ -132,8 +132,8 @@ ${rings(758, 190, 150)}
 </g>
 ${icon('heroIcon', 56, 62, 76)}
 ${wordmark(150, 116, 46)}
-${text(56, 196, tagline[0], {size: 25, weight: 600, fill: c.white})}
-${text(56, 230, tagline[1], {size: 25, weight: 600, fill: c.white})}
+${text(56, 196, tagline[0], {size: 23, weight: 600, fill: c.white})}
+${text(56, 228, tagline[1], {size: 23, weight: 600, fill: c.white})}
 ${text(56, 272, 'Arrows, OK and Back are all it needs.', {size: 16, fill: '#B9D8D2'})}
 ${chips(56, 304, facts, {fill: c.mint})}
 ${tv('heroTv', 566, 82, 384, 'home', 2)}`)
@@ -144,15 +144,15 @@ render('social-preview', 1280, 640, 1, `<rect width="1280" height="640" fill="ur
 ${rings(965, 326, 190)}
 ${icon('socialIcon', 80, 136, 104)}
 ${wordmark(208, 210, 64)}
-${text(80, 320, tagline[0], {size: 32, weight: 600, fill: c.white})}
-${text(80, 364, tagline[1], {size: 32, weight: 600, fill: c.white})}
+${text(80, 320, tagline[0], {size: 29, weight: 600, fill: c.white})}
+${text(80, 361, tagline[1], {size: 29, weight: 600, fill: c.white})}
 ${text(80, 418, 'Arrows, OK and Back are all it needs.', {size: 21, fill: '#B9D8D2'})}
 ${chips(80, 464, facts.slice(0, 3), {size: 17, fill: c.mint, pad: 16})}
 ${tv('socialTv', 730, 186, 470, 'home', 1)}`)
 
 // One card per screen: the TV, then a caption the README repeats as text.
 const screens = [
-  ['home', 'Home', 'On or off with one button, and where lookups go'],
+  ['home', 'Home', "On or off with one switch, and where the system's DNS goes"],
   ['picker', 'DNS server', "The router's, a public resolver or your own"],
   ['protocol', 'Protocol', 'Standard DNS, DNS-over-TLS or DNS-over-HTTPS'],
   ['ip', 'Your own address', "Typed with the arrows or the remote's digit keys"],
@@ -166,7 +166,7 @@ ${text(320, 398, title, {size: 17, weight: 600, anchor: 'middle'})}
 ${text(320, 420, caption, {size: 13, fill: c.muted, anchor: 'middle'})}`)
 }
 
-// Why: what Android does with the DNS servers a network offers, without and with Homie DNS.
+// Why: what Android does with the DNS servers a network offers, without and with HomieDNS.
 function why(x, title, color, on) {
   const side = on ? c.muted : c.warn
   return `${chips(x + 28, 26, [title], {fill: color})}
@@ -187,14 +187,14 @@ ${text(x + 28, 311, on ? 'Local names work, filtering holds.' : 'local names fai
 }
 render('why', 1000, 340, 2, `${card(1000, 340)}
 <path d="M500 28V312" stroke="${c.accent}" stroke-opacity=".16"/>
-${why(0, 'Without Homie DNS', c.warn, false)}
+${why(0, 'Without HomieDNS', c.warn, false)}
 ${why(500, 'With Router, IPv4 only', c.accent, true)}`)
 
 // How it works: only DNS enters the tunnel.
 render('how-it-works', 1000, 372, 2, `${card(1000, 372)}
 <rect x="262" y="46" width="404" height="178" rx="16" fill="${c.accent}" fill-opacity=".05" stroke="${c.accent}" stroke-opacity=".5" stroke-dasharray="6 6"/>
 ${mark(278, 57, 22)}
-${text(306, 73, 'Homie DNS, a VPN that carries DNS only', {size: 13, weight: 600, fill: c.accent})}
+${text(306, 73, 'HomieDNS, a VPN that carries DNS only', {size: 13, weight: 600, fill: c.accent})}
 ${box(36, 98, 160, 104, {stroke: c.muted, opacity: 0.45})}
 ${text(116, 144, 'Apps', {size: 16, weight: 600, anchor: 'middle'})}
 ${text(116, 166, 'on the TV or phone', {size: 12.5, fill: c.muted, anchor: 'middle'})}
