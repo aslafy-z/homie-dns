@@ -34,10 +34,10 @@ open() {
 
 open
 # One lookup, so the recent list has a row and with it the Clear button; then empty the list
-# (Recent queries, up to Clear, OK), so the pictures show only the lookups below.
+# (Recent queries, Left to Clear, OK), so the pictures show only the lookups below.
 adb shell ping -n -c 1 -W 1 example.com >/dev/null 2>&1 || true
 sleep 1
-keys DPAD_LEFT DPAD_RIGHT DPAD_DOWN DPAD_CENTER DPAD_UP DPAD_UP DPAD_UP DPAD_CENTER BACK
+keys DPAD_LEFT DPAD_RIGHT DPAD_DOWN DPAD_CENTER DPAD_LEFT DPAD_CENTER BACK
 # AAAA then A for each name; -n skips the reverse lookup of the address.
 for host in example.com kernel.org wikipedia.org archlinux.org debian.org openstreetmap.org; do
   adb shell ping6 -n -c 1 -W 1 "$host" >/dev/null 2>&1 || true
