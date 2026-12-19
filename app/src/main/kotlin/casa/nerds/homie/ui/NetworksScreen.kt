@@ -19,7 +19,18 @@ import androidx.tv.material3.ListItem
 import androidx.tv.material3.Switch
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.tv.material3.Surface
+import androidx.tv.material3.SurfaceDefaults
 import casa.nerds.homie.config.MatchKind
+import casa.nerds.homie.config.Planner
 
 /** The rarely needed settings, kept off the home screen. */
 @Composable
@@ -186,5 +197,58 @@ fun NetworkScreen(model: AppModel, index: Int, onPicker: () -> Unit, onForget: (
         supportingContent = { Text("It then uses the entry for other networks") },
       )
     }
+  }
+}
+
+/** Below this width the two columns stack. */
+val NARROW = 600.dp
+
+@Composable
+fun Chevron() {
+  Text("›", style = MaterialTheme.typography.headlineMedium)
+}
+
+/** What the network offers, and what the current choice does with it. Information only: not focusable. */
+@Composable
+fun DetectedCard(model: AppModel) {
+  val network = model.network
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = RoundedCornerShape(12.dp),
+    colors = SurfaceDefaults.colors(containerColor = Palette.surface),
+  ) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Text(
+        if (network == null) "No network connection" else "DNS servers offered by ${network.name}",
+        style = MaterialTheme.typography.titleSmall,
+        color = Palette.muted,
+      )
+      network?.info?.router?.let { Text("Router $it", style = MaterialTheme.typography.bodyMedium, color = Palette.muted) }
+      val rows = network?.let { Planner.annotate(model.choiceOf(Target.Here), it.dns) }.orEmpty()
+      if (network != null && rows.isEmpty()) Text("None", style = MaterialTheme.typography.bodyMedium)
+      for (d in rows.take(4)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          Text(
+            d.address,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (d.used) Palette.text else Palette.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+          )
+          Spacer(Modifier.width(12.dp))
+          // While off the TV uses all of them itself; the tag tells what turning on would do.
+          val why = if (d.used && !model.running) "selected" else d.why
+          Tag(why, if (d.used) Palette.ok else Palette.muted)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+fun Tag(text: String, color: Color) {
+  Box(Modifier.background(color.copy(alpha = 0.14f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 2.dp)) {
+    Text(text, style = MaterialTheme.typography.labelMedium, color = color)
   }
 }

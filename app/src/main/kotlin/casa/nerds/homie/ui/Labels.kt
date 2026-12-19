@@ -20,6 +20,42 @@ object Labels {
       Mode.CUSTOM_HTTPS -> "HTTPS: ${c.customHttps.removePrefix("https://")}"
     }
 
+  /** The word beside the switch. */
+  fun state(p: Phase): String =
+    when (p) {
+      Phase.ON -> "On"
+      Phase.STARTING -> "Starting"
+      Phase.OFFLINE -> "No network"
+      Phase.TROUBLE -> "Needs attention"
+      Phase.OFF, Phase.DECLINED, Phase.NO_CONSENT, Phase.REVOKED -> "Off"
+    }
+
+  /**
+   * The sentence under the switch. On, it introduces the destination and speaks of the system's
+   * DNS only: an app that resolves names itself, over its own HTTPS, does not go through it.
+   * [message] is the VPN process's reason when the choice gives no server.
+   */
+  fun explain(p: Phase, device: String, message: String): String =
+    when (p) {
+      Phase.ON -> "This $device's system DNS goes to"
+      Phase.STARTING -> "Setting up DNS forwarding."
+      Phase.OFF -> "This $device uses the DNS servers provided by its network."
+      Phase.DECLINED -> "VPN permission was declined. Turn on to try again."
+      Phase.NO_CONSENT -> "HomieDNS no longer has the VPN permission. Turn on to allow it again."
+      Phase.REVOKED -> "Android or another VPN turned HomieDNS off."
+      Phase.OFFLINE -> "Reconnect to Wi-Fi or Ethernet. DNS forwarding will resume."
+      Phase.TROUBLE -> "${message.ifEmpty { "No DNS server to forward to" }}. Choose a different DNS server."
+    }
+
+  /**
+   * Where queries go, for the home screen: a short one stays whole; a longer one gives its name,
+   * then the rest for a second, smaller line (several addresses, a long hostname).
+   */
+  fun destination(upstream: String): Pair<String, String> {
+    val cut = upstream.indexOf(" · ")
+    return if (upstream.length <= 22 || cut < 0) upstream to "" else upstream.substring(0, cut) to upstream.substring(cut + 3)
+  }
+
   /** The update row: what the updater knows and what a press does. */
   fun update(state: UpdateState, available: Boolean, installed: String, lastCheck: Long, now: Long): String =
     when {

@@ -2,12 +2,28 @@ package casa.nerds.homie.vpn
 
 import casa.nerds.homie.dns.QueryEntry
 
-enum class State { OFF, STARTING, ON, ERROR }
+/** What the tunnel is doing. Whether the user wants it on is in the saved choice, not here. */
+enum class State {
+  /** No tunnel: the device asks the DNS servers of its network. */
+  OFF,
+
+  /** The tunnel is being set up; nothing says yet where queries will go. */
+  STARTING,
+
+  /** The tunnel is up and queries are forwarded to [Status.upstream]. That is a plan, not a proof the server answers. */
+  ON,
+
+  /** The tunnel is up and the device has no network; forwarding resumes when one comes back. */
+  OFFLINE,
+
+  /** The tunnel is up and the choice gives no server on this network ([Status.message] says why): queries fail. */
+  ERROR,
+}
 
 /** What the VPN process tells the screen. Sent across processes as text ([encode]/[decode]). */
 data class Status(
   val state: State = State.OFF,
-  /** Why it stopped or what is wrong; empty when all is well. */
+  /** In [State.ERROR], why there is nowhere to forward to; empty otherwise. */
   val message: String = "",
   /** Where queries go, e.g. "Router · 192.168.0.253". */
   val upstream: String = "",
@@ -27,6 +43,17 @@ data class Status(
     cells.joinTo(this, "\t") { it.replace('\t', ' ').replace('\n', ' ') }
     append('\n')
   }
+
+  /** The line of the VPN's notification, in step with what the home screen shows. */
+  val notice: String
+    get() =
+      when (state) {
+        State.OFF -> "DNS forwarding is off"
+        State.STARTING -> "Starting DNS forwarding…"
+        State.ON -> "DNS forwarding is on"
+        State.OFFLINE -> "No network · DNS forwarding will resume"
+        State.ERROR -> message.ifEmpty { "DNS forwarding needs attention" }
+      }
 
   companion object {
     /** Separates answer lines inside one cell; never in a printable DNS name or record. */

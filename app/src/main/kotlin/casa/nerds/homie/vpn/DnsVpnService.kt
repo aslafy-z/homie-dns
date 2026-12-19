@@ -27,6 +27,7 @@ import android.util.Log
 import casa.nerds.homie.R
 import casa.nerds.homie.config.Config
 import casa.nerds.homie.config.ConfigStore
+import casa.nerds.homie.config.Halt
 import casa.nerds.homie.config.Plan
 import casa.nerds.homie.config.Planner
 import casa.nerds.homie.dns.Forwarder
@@ -68,6 +69,7 @@ class DnsVpnService : VpnService() {
   private var message = ""
   private var label = ""
   private var scope = ""
+  private var noticed = ""
 
   private val clients = mutableListOf<Messenger>()
   private val pushPending = AtomicBoolean(false)
@@ -92,7 +94,7 @@ class DnsVpnService : VpnService() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
       ACTION_STOP -> {
-        stop("")
+        stop()
         return START_NOT_STICKY
       }
       ACTION_RELOAD -> if (tun != null) reload() else stopSelf()
@@ -103,13 +105,14 @@ class DnsVpnService : VpnService() {
   }
 
   private fun start() {
-    goForeground()
     if (tun != null) {
+      goForeground()
       reload()
       return
     }
-    config = ConfigStore.read(this)
     state = State.STARTING
+    goForeground()
+    config = ConfigStore.read(this)
     push()
     val fd =
       try {
@@ -138,8 +141,8 @@ class DnsVpnService : VpnService() {
       }
     if (fd == null) {
       // Consent is missing (revoked, or never given on this device).
-      ConfigStore.write(this, config.copy(enabled = false))
-      stop("HomieDNS needs permission to run as a VPN. Turn it on again.")
+      ConfigStore.write(this, config.copy(enabled = false, halt = Halt.NO_CONSENT))
+      stop()
       return
     }
     tun = fd
@@ -173,14 +176,15 @@ class DnsVpnService : VpnService() {
     upstream = u?.let { plan.upstream(AndroidNet(it.network)) }
     old?.close()
     setUnderlyingNetworks(u?.let { arrayOf(it.network) })
-    label = plan.label
-    if (plan is Plan.Unavailable) {
-      state = State.ERROR
-      message = plan.label
-    } else {
-      state = State.ON
-      message = ""
-    }
+    state =
+      when {
+        u == null -> State.OFFLINE
+        plan is Plan.Unavailable -> State.ERROR
+        else -> State.ON
+      }
+    label = if (state == State.ON) plan.label else ""
+    message = if (state == State.ERROR) plan.label else ""
+    showNotice()
     push()
   }
 
@@ -217,7 +221,7 @@ class DnsVpnService : VpnService() {
     }
   }
 
-  private fun stop(why: String) {
+  private fun stop() {
     val pipe = wake
     wake = null
     pipe?.let { quietly { Os.write(it[1], byteArrayOf(1), 0, 1) } }
@@ -232,8 +236,8 @@ class DnsVpnService : VpnService() {
     watcher?.stop()
     watcher = null
     underlying = null
-    state = if (why.isEmpty()) State.OFF else State.ERROR
-    message = why
+    state = State.OFF
+    message = ""
     label = ""
     scope = ""
     log.clear()
@@ -244,14 +248,16 @@ class DnsVpnService : VpnService() {
 
   override fun onRevoke() {
     // Another VPN started, or the user turned this one off in the system settings.
-    ConfigStore.write(this, ConfigStore.read(this).copy(enabled = false))
-    stop("Turned off by the system or by another VPN app.")
+    ConfigStore.write(this, ConfigStore.read(this).copy(enabled = false, halt = Halt.REVOKED))
+    stop()
   }
 
   override fun onDestroy() {
-    if (tun != null) stop("")
+    if (tun != null) stop()
     super.onDestroy()
   }
+
+  private fun notice() = Status(state, message).notice
 
   private fun status() = Status(state, message, label, log.total, log.failed, log.recent(), scope)
 
@@ -279,16 +285,25 @@ class DnsVpnService : VpnService() {
   private fun goForeground() {
     val nm = getSystemService(NotificationManager::class.java)
     nm.createNotificationChannel(NotificationChannel(CHANNEL, "Status", NotificationManager.IMPORTANCE_MIN))
-    val n =
-      Notification.Builder(this, CHANNEL)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setContentTitle(getString(R.string.app_name))
-        .setContentText("DNS forwarding is on")
-        .setContentIntent(openApp())
-        .setOngoing(true)
-        .build()
+    val n = notification()
     if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
     else startForeground(NOTIFICATION_ID, n)
+  }
+
+  /** The notification says what the home screen says: starting, on, no network, or what is wrong. */
+  private fun notification(): Notification {
+    noticed = notice()
+    return Notification.Builder(this, CHANNEL)
+      .setSmallIcon(R.drawable.ic_notification)
+      .setContentTitle(getString(R.string.app_name))
+      .setContentText(noticed)
+      .setContentIntent(openApp())
+      .setOngoing(true)
+      .build()
+  }
+
+  private fun showNotice() {
+    if (notice() != noticed) getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification())
   }
 
   private fun openApp() =

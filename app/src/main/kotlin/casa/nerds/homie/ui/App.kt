@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,52 +58,52 @@ sealed interface Screen {
 
 enum class TextKind { IP, TLS, HTTPS }
 
+/** A screen on the stack, with the control that had the focus when another screen covered it. */
+private class Entry(val screen: Screen) {
+  val focus = FocusSlot()
+}
+
 @Composable
 fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit) {
-  var stack by remember { mutableStateOf(listOf<Screen>(Screen.Home)) }
-  var homeFocus by remember { mutableIntStateOf(HOME_TOGGLE) }
+  var stack by remember { mutableStateOf(listOf(Entry(Screen.Home))) }
   fun push(s: Screen) {
-    stack = stack + s
+    stack = stack + Entry(s)
   }
   fun pop() {
     stack = stack.dropLast(1)
   }
   /** After a choice is saved: back to the screen the picker was opened from. */
   fun saved() {
-    stack = stack.takeWhile { it !is Screen.Picker }
+    stack = stack.takeWhile { it.screen !is Screen.Picker }
   }
   BackHandler(enabled = stack.size > 1) { pop() }
   val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
   val firstV4 = model.network?.dns?.firstOrNull { it is Inet4Address }?.let { Planner.show(it) }.orEmpty()
+  val top = stack.last()
+  val lit by animateFloatAsState(if (model.phase == Phase.ON) 1f else 0f, motion(600), label = "glow")
 
   // A tv-material Surface at the root sets the content color every Text inherits.
   Surface(Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = Palette.background, contentColor = Palette.text)) {
   BoxWithConstraints(Modifier.fillMaxSize()) {
-  val narrow = maxWidth < NARROW
-  // TV overscan: keep 5 % of the width and height clear; phones need only a margin.
-  Box(Modifier.fillMaxSize().systemBarsPadding().padding(horizontal = if (narrow) 16.dp else 48.dp, vertical = if (narrow) 16.dp else 27.dp)) {
-    when (val s = stack.last()) {
+  val layout = Layout.of(model.tv, maxWidth.value, maxHeight.value)
+  CompositionLocalProvider(LocalLayout provides layout) {
+  // The backdrop reaches the edges of the window; each screen keeps its own margins inside it.
+  Box(Modifier.fillMaxSize().backdrop(top.screen == Screen.Home, layout.wide, lit).systemBarsPadding()) {
+  key(top) {
+    when (val s = top.screen) {
       Screen.Home ->
         HomeScreen(
           model = model,
-          initialFocus = homeFocus,
-          onToggle = {
-            homeFocus = HOME_TOGGLE
-            if (model.running) model.turnOff() else requestOn()
-          },
-          onPicker = {
-            homeFocus = HOME_DNS
-            push(Screen.Picker(Target.Here))
-          },
-          onRecent = {
-            homeFocus = HOME_RECENT
-            push(Screen.Recent)
-          },
-          onAdvanced = {
-            homeFocus = HOME_ADVANCED
-            push(Screen.Advanced)
-          },
+          slot = top.focus,
+          onToggle = { if (model.running) model.turnOff() else requestOn() },
+          onPicker = { push(Screen.Picker(Target.Here)) },
+          onRecent = { push(Screen.Recent) },
+          onAdvanced = { push(Screen.Advanced) },
         )
+      else ->
+        Box(Modifier.fillMaxSize().padding(horizontal = layout.horizontal, vertical = layout.vertical)) {
+    when (s) {
+      Screen.Home -> Unit
       Screen.Advanced -> AdvancedScreen(model, onNetworks = { push(Screen.Networks) }, onWifiNames = askWifiNames)
       is Screen.Picker -> {
         val c = model.choiceOf(s.target)
@@ -186,12 +188,11 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit) {
         )
       Screen.Recent -> RecentScreen(model)
     }
+        }
+    }
+  }
+  }
   }
   }
   }
 }
-
-const val HOME_TOGGLE = 0
-const val HOME_DNS = 1
-const val HOME_RECENT = 2
-const val HOME_ADVANCED = 3

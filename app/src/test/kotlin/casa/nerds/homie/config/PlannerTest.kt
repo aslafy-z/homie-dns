@@ -29,7 +29,7 @@ class PlannerTest {
   @Test
   fun `router without an IPv4 server says so`() {
     val plan = Planner.plan(Choice(mode = Mode.ROUTER), detected.take(2))
-    assertEquals(Plan.Unavailable("This network offers no IPv4 DNS server"), plan)
+    assertEquals(Plan.Unavailable("No IPv4 DNS server found on this network"), plan)
     assertEquals(Plan.Unavailable("No DNS server found on this network"), Planner.plan(Choice(), emptyList()))
   }
 

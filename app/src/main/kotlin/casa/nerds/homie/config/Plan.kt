@@ -44,7 +44,7 @@ object Planner {
         when {
           servers.isNotEmpty() -> Plan.Plain(servers, (if (config.ipv4Only) "Router · " else "Network's DNS · ") + servers.joinToString(", ") { show(it) })
           detected.isEmpty() -> Plan.Unavailable("No DNS server found on this network")
-          else -> Plan.Unavailable("This network offers no IPv4 DNS server")
+          else -> Plan.Unavailable("No IPv4 DNS server found on this network")
         }
       }
       Mode.PRESET -> {

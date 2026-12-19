@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import casa.nerds.homie.config.Choice
 import casa.nerds.homie.config.Config
 import casa.nerds.homie.config.ConfigStore
+import casa.nerds.homie.config.Halt
 import casa.nerds.homie.net.NetworkWatcher
 import casa.nerds.homie.net.Underlying
 import casa.nerds.homie.update.UpdateJob
@@ -41,17 +42,22 @@ class AppModel(private val app: Context) {
   var network by mutableStateOf<Underlying?>(null)
     private set
 
-  /** The VPN is up or coming up; an error while it runs (no DNS server) still counts. */
-  val running: Boolean
-    get() =
-      when (status.state) {
-        State.ON, State.STARTING -> true
-        State.ERROR -> config.enabled
-        State.OFF -> false
-      }
+  /** The user refused the system's VPN consent just now; the next press of the switch asks again. */
+  private var declined by mutableStateOf(false)
 
-  /** How the screen names the device: "TV" on Android TV, "device" elsewhere. */
-  val device: String = if (app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) "TV" else "device"
+  /** What the home screen shows: the tunnel's state, or why there is none. */
+  val phase: Phase
+    get() = Phase.of(status.state, config.halt, declined)
+
+  /** The tunnel is up or coming up, whether or not it has somewhere to forward to. */
+  val running: Boolean
+    get() = status.state != State.OFF
+
+  /** An Android TV, with its overscan and its remote; anything else is a phone or a tablet. */
+  val tv: Boolean = app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
+
+  /** How the screen names the device. */
+  val device: String = if (tv) "TV" else "device"
 
   private val main = Handler(Looper.getMainLooper())
 
@@ -95,7 +101,9 @@ class AppModel(private val app: Context) {
 
       override fun onServiceDisconnected(name: ComponentName?) {
         service = null
-        status = status.copy(state = if (status.state == State.ERROR) State.ERROR else State.OFF)
+        // The VPN process is gone; if it turned itself off, the saved choice says why.
+        config = ConfigStore.read(app)
+        status = Status()
       }
 
       override fun onBindingDied(name: ComponentName?) {
@@ -219,14 +227,16 @@ class AppModel(private val app: Context) {
 
   /** Call once the system's VPN consent is granted. */
   fun turnOn() {
-    config = config.copy(enabled = true)
+    declined = false
+    config = config.copy(enabled = true, halt = Halt.NONE)
     ConfigStore.write(app, config)
     status = Status(state = State.STARTING)
     app.startForegroundService(DnsVpnService.intent(app, DnsVpnService.ACTION_START))
   }
 
   fun turnOff() {
-    config = config.copy(enabled = false)
+    declined = false
+    config = config.copy(enabled = false, halt = Halt.NONE)
     ConfigStore.write(app, config)
     if (status.state != State.OFF) app.startService(DnsVpnService.intent(app, DnsVpnService.ACTION_STOP))
     status = Status()
@@ -238,7 +248,7 @@ class AppModel(private val app: Context) {
   }
 
   fun consentRefused() {
-    status = Status(state = State.ERROR, message = "Permission refused. HomieDNS needs it to direct the TV's DNS.")
+    declined = true
   }
 
   private fun bind() {

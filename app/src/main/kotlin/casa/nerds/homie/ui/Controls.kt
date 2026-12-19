@@ -64,11 +64,12 @@ class FocusSlot {
 /**
  * Names a control [key] in [slot]. It takes the focus when the screen shows if [start] says so,
  * and records itself whenever the focus reaches it, so Back from a deeper screen returns to it.
+ * [requester] lets the screen send the focus to the control later.
  */
-fun Modifier.slot(slot: FocusSlot, key: Any, start: Boolean): Modifier = composed {
-  val requester = remember { FocusRequester() }
-  if (start) LaunchedEffect(Unit) { requester.requestFocus() }
-  focusRequester(requester).onFocusChanged { if (it.isFocused) slot.key = key }
+fun Modifier.slot(slot: FocusSlot, key: Any, start: Boolean, requester: FocusRequester? = null): Modifier = composed {
+  val own = requester ?: remember { FocusRequester() }
+  if (start) LaunchedEffect(Unit) { own.requestFocus() }
+  focusRequester(own).onFocusChanged { if (it.isFocused) slot.key = key }
 }
 
 /** The colors of a control's content: dark on the light surface of the focused one, light elsewhere. */
@@ -86,6 +87,16 @@ fun DrawScope.surface(base: Color, focus: Float, radius: Dp) {
   val corner = CornerRadius(radius.toPx())
   if (base.alpha > 0f) drawRoundRect(base, cornerRadius = corner)
   if (focus > 0f) drawRoundRect(Brush.linearGradient(listOf(Palette.focusStart, Palette.focusEnd), Offset.Zero, Offset(size.width, size.height)), cornerRadius = corner, alpha = focus)
+}
+
+/** How tall a row is at least, how round, and how much room it keeps above and below its text. */
+enum class RowSize(val minHeight: Dp, val radius: Dp, val pad: Dp) {
+  /** The rows of the home screen. */
+  HOME(88.dp, 17.dp, 14.dp),
+  LIST(84.dp, 14.dp, 8.dp),
+
+  /** The rows of a long list, where five should show at once on a TV. */
+  DENSE(67.dp, 14.dp, 6.dp),
 }
 
 /** What a row ends with. */
@@ -115,8 +126,7 @@ fun ActionRow(
   trail: Trail = Trail.NONE,
   danger: Boolean = false,
   plain: Boolean = false,
-  minHeight: Dp = 84.dp,
-  radius: Dp = 14.dp,
+  size: RowSize = RowSize.LIST,
   aside: (@Composable (Tone) -> Unit)? = null,
 ) {
   val type = LocalLayout.current.type
@@ -133,15 +143,15 @@ fun ActionRow(
   Row(
     modifier
       .fillMaxWidth()
-      .heightIn(min = minHeight)
-      .drawBehind { surface(if (plain) Color.Transparent else Palette.surface, focus, radius) }
+      .heightIn(min = if (plain) 67.dp else size.minHeight)
+      .drawBehind { surface(if (plain) Color.Transparent else Palette.surface, focus, size.radius) }
       .press(source, role, onClick)
       .semantics {
         if (radio != null) selected = radio
         if (trail == Trail.SWITCH_ON) stateDescription = "On"
         if (trail == Trail.SWITCH_OFF) stateDescription = "Off"
       }
-      .padding(horizontal = 20.dp, vertical = 8.dp),
+      .padding(horizontal = 22.dp, vertical = size.pad),
     verticalAlignment = Alignment.CenterVertically,
   ) {
     if (radio != null) {
@@ -153,7 +163,7 @@ fun ActionRow(
     }
     Column(Modifier.weight(1f)) {
       Text(title, style = if (plain) type.title.copy(fontWeight = null) else type.title, color = tone.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (detail != null) Text(detail, style = type.caption, color = tone.detail, maxLines = 3, overflow = TextOverflow.Ellipsis)
+      if (detail != null) Text(detail, style = type.caption, color = tone.detail, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
     }
     if (aside != null) {
       Spacer(Modifier.width(16.dp))

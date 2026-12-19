@@ -92,6 +92,18 @@ data class NetworkRule(val kind: MatchKind, val value: String, val choice: Choic
       }
 }
 
+/** Why HomieDNS is off although the user had turned it on. */
+enum class Halt {
+  /** The user turned it off, or never turned it on. */
+  NONE,
+
+  /** It had no VPN consent when it started. */
+  NO_CONSENT,
+
+  /** Android took the tunnel away: another VPN started, or this one was turned off in the system settings. */
+  REVOKED,
+}
+
 /**
  * What the user chose: on or off, the DNS choice for every network, and the networks saved with
  * a choice of their own.
@@ -101,6 +113,8 @@ data class Config(
   val rules: List<NetworkRule> = emptyList(),
   /** Every network without an entry of its own; with no saved network, simply everywhere. */
   val other: Choice = Choice(),
+  /** Set by the VPN process when it turns itself off; the next press of the switch clears it. */
+  val halt: Halt = Halt.NONE,
 ) {
   /** The first saved network this one matches, in the order they were saved. */
   fun ruleFor(info: NetworkInfo?): NetworkRule? = info?.let { i -> rules.firstOrNull { i.matches(it) } }
@@ -128,6 +142,7 @@ data class Config(
   fun encode(): String =
     buildString {
       line("enabled", listOf(enabled.toString()))
+      if (halt != Halt.NONE) line("halt", listOf(halt.name))
       line("other", other.cells())
       for (r in rules) line("rule", listOf(r.kind.name, r.value) + r.choice.cells())
     }
@@ -141,6 +156,7 @@ data class Config(
     /** Reads [encode]'s output; a missing or broken value falls back to the default. */
     fun decode(text: String): Config {
       var enabled = false
+      var halt = Halt.NONE
       var other = Choice()
       val rules = mutableListOf<NetworkRule>()
       // The first versions saved one choice as flat keys; it becomes the entry for all networks.
@@ -152,6 +168,7 @@ data class Config(
         when (val key = line.substring(0, eq)) {
           in LEGACY_KEYS -> legacy[key] = line.substring(eq + 1)
           "enabled" -> enabled = cells[0].toBooleanStrictOrNull() ?: false
+          "halt" -> halt = Halt.entries.firstOrNull { it.name == cells[0] } ?: Halt.NONE
           "other" -> other = Choice.of(cells, Choice())
           "rule" -> {
             val kind = MatchKind.entries.firstOrNull { it.name == cells[0] } ?: continue
@@ -163,7 +180,7 @@ data class Config(
       if ("mode" in legacy && !text.contains("\nother=") && !text.startsWith("other=")) {
         other = Choice.of(LEGACY_KEYS.map { legacy[it].orEmpty() }, Choice())
       }
-      return Config(enabled, rules, other)
+      return Config(enabled, rules, other, halt)
     }
 
     private val LEGACY_KEYS = listOf("mode", "ipv4Only", "preset", "protocol", "customIp", "customTls", "customHttps")
