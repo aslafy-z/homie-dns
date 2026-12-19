@@ -4,7 +4,7 @@ plugins {
 }
 
 // Which app a release build is: `-Phomie.channel=` release (the default: casa.nerds.homie,
-// "Homie DNS", tagged releases) or edge (casa.nerds.homie.edge, "Homie DNS Edge", the edge
+// "Homie DNS", tagged releases) or edge (casa.nerds.homie.edge, "HomieDNS Edge", the edge
 // releases). Each installs next to the other and updates only from its own channel.
 val releaseChannel = providers.gradleProperty("homie.channel").getOrElse("release")
 require(releaseChannel in listOf("release", "edge")) { "homie.channel is release or edge, not $releaseChannel" }
@@ -48,10 +48,10 @@ android {
 
   buildTypes {
     debug {
-      // Homie DNS Dev, the pull request builds: installs next to stable and edge; only one VPN
+      // HomieDNS Dev, the pull request builds: installs next to stable and edge; only one VPN
       // runs at a time anyway.
       applicationIdSuffix = ".dev"
-      resValue("string", "app_name", "Homie DNS Dev")
+      resValue("string", "app_name", "HomieDNS Dev")
     }
     release {
       signingConfig = signingConfigs.getByName(if (keystore != null) "release" else "debug")
@@ -60,7 +60,7 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       if (releaseChannel == "edge") {
         applicationIdSuffix = ".edge"
-        resValue("string", "app_name", "Homie DNS Edge")
+        resValue("string", "app_name", "HomieDNS Edge")
       } else {
         resValue("string", "app_name", "Homie DNS")
       }

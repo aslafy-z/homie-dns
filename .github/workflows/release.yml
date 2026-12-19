@@ -2,7 +2,7 @@
 # follows (app/src/main/kotlin/casa/nerds/homie/update):
 #
 # - edge: each push to main replaces the "edge" release (a prerelease), dated by that build. Its
-#   APK is "Homie DNS Edge" (casa.nerds.homie.edge), installed next to the stable app.
+#   APK is "HomieDNS Edge" (casa.nerds.homie.edge), installed next to the stable app.
 # - stable: a tag vX.Y.Z creates the release of that tag, versionName X.Y.Z. GitHub's "latest
 #   release" is the newest of these, which is where stable builds look.
 #
