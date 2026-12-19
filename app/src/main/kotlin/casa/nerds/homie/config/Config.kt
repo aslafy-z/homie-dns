@@ -5,9 +5,9 @@ import java.net.InetAddress
 enum class Mode { ROUTER, PRESET, CUSTOM_IP, CUSTOM_TLS, CUSTOM_HTTPS }
 
 enum class Protocol(val title: String, val detail: String) {
-  PLAIN("Standard", "Port 53, fastest, not encrypted"),
-  TLS("DNS-over-TLS", "Port 853, encrypted"),
-  HTTPS("DNS-over-HTTPS", "Port 443, encrypted, looks like web traffic"),
+  PLAIN("Standard", "Port 53 · Not encrypted"),
+  TLS("DNS-over-TLS", "Port 853 · Encrypted"),
+  HTTPS("DNS-over-HTTPS", "Port 443 · Encrypted"),
 }
 
 /**

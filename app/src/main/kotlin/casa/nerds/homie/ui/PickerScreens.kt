@@ -4,25 +4,25 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ListItem
-import androidx.tv.material3.LocalContentColor
-import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import casa.nerds.homie.config.Choice
 import casa.nerds.homie.config.Mode
@@ -32,110 +32,140 @@ import casa.nerds.homie.config.Protocol
 import java.net.Inet4Address
 import java.net.InetAddress
 
-@Composable
-fun ScreenTitle(title: String, subtitle: String? = null) {
-  Column(Modifier.padding(bottom = 16.dp)) {
-    Text(title, style = MaterialTheme.typography.headlineMedium)
-    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyLarge, color = Palette.muted)
-  }
-}
+/** One choice of the picker. [more] ones open a further screen; the others save at once. */
+private class Option(
+  val key: String,
+  val title: String,
+  val detail: String,
+  val chosen: Boolean,
+  val more: Boolean,
+  /** What picking it means here and now, for the pane beside the list. */
+  val help: List<String>,
+  val onClick: () -> Unit,
+)
 
-@Composable
-private fun Section(text: String) {
-  Text(text.uppercase(), style = MaterialTheme.typography.labelMedium, color = Palette.accent, modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 4.dp))
-}
-
-/** A radio mark that follows the row's content color, so it stays visible on the focused (light) row. */
-@Composable
-private fun Mark(on: Boolean) {
-  val c = LocalContentColor.current
-  Box(Modifier.size(24.dp).background(c.copy(alpha = 0.25f), CircleShape), contentAlignment = Alignment.Center) {
-    if (on) Box(Modifier.size(12.dp).background(c, CircleShape))
-  }
-}
-
-@Composable
-private fun Choice(
-  title: String,
-  detail: String,
-  selected: Boolean,
-  requester: FocusRequester?,
-  onClick: () -> Unit,
-  more: Boolean = false,
-) {
-  ListItem(
-    selected = false,
-    onClick = onClick,
-    modifier = (if (requester != null) Modifier.focusRequester(requester) else Modifier).onTap(onClick),
-    leadingContent = { Mark(selected) },
-    headlineContent = { Text(title) },
-    supportingContent = { Text(detail, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-    trailingContent = if (more) ({ Chevron() }) else null,
-  )
-}
-
+/**
+ * The DNS choices. [scope] names whose choice this edits, before anything changes: a saved network,
+ * or the common choice ("Every network", "Other networks"). Picking edits that entry and never
+ * creates one; Back leaves it as it was. The radio marks the saved choice, wherever the focus is.
+ */
 @Composable
 fun PickerScreen(
   choice: Choice,
-  title: String,
+  scope: String,
   dns: List<InetAddress>,
+  slot: FocusSlot,
+  onBack: () -> Unit,
   onRouter: (ipv4Only: Boolean) -> Unit,
   onPreset: (String) -> Unit,
   onCustomIp: () -> Unit,
   onCustomText: (TextKind) -> Unit,
 ) {
+  val layout = LocalLayout.current
+  val type = layout.type
   val c = choice
-  val current = remember { FocusRequester() }
-  LaunchedEffect(Unit) { current.requestFocus() }
-  val v4 = dns.filterIsInstance<Inet4Address>().map { Planner.show(it) }
-  fun req(on: Boolean) = if (on) current else null
+  val none = "None found on this network now."
+  val v4 = dns.filterIsInstance<Inet4Address>().joinToString(", ") { Planner.show(it) }.ifEmpty { none }
+  val all = dns.joinToString(", ") { Planner.show(it) }.ifEmpty { none }
+  val own = listOf("Use your own resolver.")
+  val network =
+    listOf(
+      Option("router", "Router, IPv4 only", "Use the IPv4 DNS offered by the router.", c.mode == Mode.ROUTER && c.ipv4Only, false, listOf(v4, "IPv6 servers are ignored.")) { onRouter(true) },
+      Option("network", "As the network sets it", "Use all servers offered by the network.", c.mode == Mode.ROUTER && !c.ipv4Only, false, listOf(all)) { onRouter(false) },
+    )
+  val public =
+    Presets.all.map { p ->
+      val on = c.mode == Mode.PRESET && c.preset == p.id
+      Option(p.id, p.name, if (on) "${p.note} · ${c.protocol.title}" else "${p.note}.", on, true, listOf("Choose Standard, TLS or HTTPS next.")) { onPreset(p.id) }
+    }
+  val custom =
+    listOf(
+      Option("ip", "IP address", c.customIp.ifEmpty { "IPv4 or IPv6" }, c.mode == Mode.CUSTOM_IP, true, own, onCustomIp),
+      Option("tls", "DNS-over-TLS server", c.customTls.ifEmpty { "Enter a hostname." }, c.mode == Mode.CUSTOM_TLS, true, own) { onCustomText(TextKind.TLS) },
+      Option("https", "DNS-over-HTTPS address", c.customHttps.ifEmpty { "Enter a URL." }, c.mode == Mode.CUSTOM_HTTPS, true, own) { onCustomText(TextKind.HTTPS) },
+    )
+  val options = network + public + custom
+  // The focus opens on the saved choice, or on the row a deeper screen was opened from.
+  val start = remember { slot.start(options.firstOrNull { it.chosen }?.key ?: "router", options.map { it.key }) }
+  var focused by remember { mutableStateOf(start) }
 
-  Column(Modifier.fillMaxSize()) {
-    ScreenTitle(title, "Where lookups go while HomieDNS is on")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Section("From your network")
-      val v4Only = c.mode == Mode.ROUTER && c.ipv4Only
-      Choice(
-        "Router, IPv4 only",
-        "The DNS your router hands out by DHCP, ignoring IPv6 DNS servers. " + (v4.joinToString(", ").ifEmpty { "None found now." }),
-        v4Only,
-        req(v4Only),
-        { onRouter(true) },
+  @Composable
+  fun Rows(list: List<Option>) {
+    for (o in list) {
+      ActionRow(
+        o.title,
+        o.onClick,
+        Modifier.slot(slot, o.key, start == o.key).onFocusChanged { if (it.isFocused) focused = o.key },
+        // In one column there is no pane beside the list: the network's own servers go in the row.
+        detail = if (layout.wide || o.more) o.detail else "${o.detail}\n${o.help.first()}",
+        radio = o.chosen,
+        trail = if (o.more) Trail.MORE else Trail.NONE,
+        size = if (layout.wide) RowSize.DENSE else RowSize.LIST,
       )
-      val all = c.mode == Mode.ROUTER && !c.ipv4Only
-      Choice(
-        "As the network sets it",
-        "Every DNS server the network offers, as without HomieDNS. " + (dns.joinToString(", ") { Planner.show(it) }.ifEmpty { "None found now." }),
-        all,
-        req(all),
-        { onRouter(false) },
-      )
-      Section("Public")
-      for (p in Presets.all) {
-        val on = c.mode == Mode.PRESET && c.preset == p.id
-        val how = if (on) c.protocol.title else "Standard, TLS or HTTPS"
-        Choice(p.name, "${p.note} · $how", on, req(on), { onPreset(p.id) }, more = true)
+    }
+  }
+
+  Page("DNS server", onBack, "Where lookups go while HomieDNS is on.") {
+    if (layout.wide) {
+      Row(Modifier.fillMaxSize()) {
+        Column(Modifier.width(290.dp).fillMaxHeight().padding(start = 9.dp, top = 22.dp, end = 24.dp)) {
+          Scope(scope, choice)
+          Spacer(Modifier.height(30.dp))
+          for (line in options.first { it.key == focused }.help) {
+            Text(line, style = type.caption, color = Palette.secondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+          }
+        }
+        val scroll = rememberScrollState()
+        Column(
+          Modifier.weight(1f).padding(top = 10.dp, end = 6.dp).scrollbar(scroll).verticalScroll(scroll).padding(end = 18.dp),
+          verticalArrangement = Arrangement.spacedBy(7.5.dp),
+        ) {
+          Rows(options)
+        }
       }
-      Section("Your own")
-      val ip = c.mode == Mode.CUSTOM_IP
-      Choice("IP address", c.customIp.ifEmpty { "Type an address with the remote" }, ip, req(ip), onCustomIp, more = true)
-      val tls = c.mode == Mode.CUSTOM_TLS
-      Choice("DNS-over-TLS server", c.customTls.ifEmpty { "A hostname, like dns.example.com" }, tls, req(tls), { onCustomText(TextKind.TLS) }, more = true)
-      val https = c.mode == Mode.CUSTOM_HTTPS
-      Choice("DNS-over-HTTPS address", c.customHttps.ifEmpty { "A URL, like https://dns.example.com/dns-query" }, https, req(https), { onCustomText(TextKind.HTTPS) }, more = true)
+    } else {
+      Column(verticalArrangement = Arrangement.spacedBy(8.5.dp)) {
+        Scope(scope, choice)
+        SectionLabel("From this network")
+        Rows(network)
+        SectionLabel("Public resolvers")
+        Rows(public)
+        SectionLabel("Your own")
+        Rows(custom)
+      }
     }
   }
 }
 
+/** Whose choice is edited, and what it is now. */
 @Composable
-fun ProtocolScreen(presetId: String, current: Protocol?, onPick: (Protocol) -> Unit) {
+private fun Scope(scope: String, choice: Choice) {
+  val type = LocalLayout.current.type
+  Column {
+    Text("Editing", style = type.label, color = Palette.mintLight)
+    Text(scope, style = type.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+    Box(Modifier.padding(vertical = 16.dp).fillMaxWidth().height(1.dp).background(Palette.line))
+    Text("Saved choice", style = type.caption, color = Palette.secondary)
+    Text(Labels.choice(choice), style = type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+  }
+}
+
+/** The three ways to reach a public resolver: the protocol, whether it is encrypted, and where it goes. */
+@Composable
+fun ProtocolScreen(presetId: String, current: Protocol?, slot: FocusSlot, onBack: () -> Unit, onPick: (Protocol) -> Unit) {
   val preset = Presets.byId(presetId) ?: return
-  val first = remember { FocusRequester() }
-  LaunchedEffect(Unit) { first.requestFocus() }
-  val focus = current ?: Protocol.PLAIN
-  Column(Modifier.fillMaxSize()) {
-    ScreenTitle(preset.name, "${preset.note}. How should the TV reach it?")
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+  val layout = LocalLayout.current
+  val type = layout.type
+  val start = remember { slot.start(current ?: Protocol.PLAIN, Protocol.entries) }
+  val destination = 420.dp
+  Page(preset.name, onBack, "${preset.note}. Choose a DNS protocol.") {
+    if (layout.wide) {
+      Row(Modifier.padding(start = 12.dp, top = 26.dp, end = 32.dp, bottom = 10.dp)) {
+        Text("Protocol", style = type.label, color = Palette.secondary, modifier = Modifier.weight(1f))
+        Text("Destination", style = type.label, color = Palette.secondary, modifier = Modifier.width(destination))
+      }
+    }
+    Column(Modifier.padding(start = if (layout.wide) 9.dp else 0.dp, end = if (layout.wide) 10.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
       for (p in Protocol.entries) {
         val where =
           when (p) {
@@ -143,7 +173,14 @@ fun ProtocolScreen(presetId: String, current: Protocol?, onPick: (Protocol) -> U
             Protocol.TLS -> preset.tlsHost
             Protocol.HTTPS -> preset.httpsUrl.removePrefix("https://")
           }
-        Choice(p.title, "${p.detail} · $where", p == current, if (p == focus) first else null, { onPick(p) })
+        ActionRow(
+          p.title,
+          { onPick(p) },
+          Modifier.slot(slot, p, start == p),
+          detail = if (layout.wide) p.detail else "${p.detail}\n$where",
+          radio = p == current,
+          aside = if (layout.wide) ({ tone -> Text(where, style = type.text, color = tone.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(destination)) }) else null,
+        )
       }
     }
   }

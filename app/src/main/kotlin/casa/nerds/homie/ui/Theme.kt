@@ -17,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Typography
 import androidx.tv.material3.darkColorScheme
 
 /** The colors of the screens. The mint, the lime and the teal are the logo's (dev/brand.mjs). */
@@ -42,14 +41,6 @@ object Palette {
   val onFocus = Color(0xFF062622)
   val onFocusSecondary = Color(0xFF385650)
   val onFocusDestructive = Color(0xFF822711)
-
-  // The names the screens under the home screen use.
-  val surfaceHigh = elevated
-  val muted = secondary
-  val accent = mintLight
-  val onAccent = onFocus
-  val ok = mintLight
-  val warn = warning
 }
 
 /**
@@ -66,6 +57,15 @@ class Type(state: Int, page: Int, wordmark: Int, resolver: Float, title: Float) 
   val wordmark = TextStyle(fontSize = wordmark.sp, lineHeight = (wordmark + 8).sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em)
   val resolver = TextStyle(fontSize = resolver.sp, lineHeight = (resolver + 7).sp, fontWeight = FontWeight.Bold)
   val title = TextStyle(fontSize = title.sp, lineHeight = (title + 5.5f).sp, fontWeight = FontWeight.Bold)
+
+  /** The head of a group of lines inside a pane or a card. */
+  val heading = TextStyle(fontSize = 21.sp, lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+
+  /** What is typed in a text field. */
+  val field = TextStyle(fontSize = (title + 0.5f).sp, lineHeight = (title + 8f).sp)
+
+  /** One number of an IPv4 address. */
+  val digits = TextStyle(fontSize = (title * 1.7f).sp, fontWeight = FontWeight.Bold)
   val text = TextStyle(fontSize = 20.sp, lineHeight = 28.sp)
   val caption = TextStyle(fontSize = 18.sp, lineHeight = 24.sp)
   val label = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
@@ -138,25 +138,9 @@ private val colors =
     error = Palette.error,
   )
 
-private val typography =
-  Typography(
-    displaySmall = TextStyle(fontSize = 44.sp, lineHeight = 52.sp, fontWeight = FontWeight.SemiBold),
-    headlineMedium = TextStyle(fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.SemiBold),
-    headlineSmall = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium),
-    titleMedium = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Medium),
-    titleSmall = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontSize = 20.sp, lineHeight = 28.sp),
-    bodyMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp),
-    bodySmall = TextStyle(fontSize = 18.sp, lineHeight = 24.sp),
-    labelLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium),
-    labelMedium = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
-    labelSmall = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
-  )
-
 @Composable
 fun HomieTheme(content: @Composable () -> Unit) {
   val context = LocalContext.current
   val animated = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
-  CompositionLocalProvider(LocalMotion provides animated) { MaterialTheme(colorScheme = colors, typography = typography, content = content) }
+  CompositionLocalProvider(LocalMotion provides animated) { MaterialTheme(colorScheme = colors, content = content) }
 }

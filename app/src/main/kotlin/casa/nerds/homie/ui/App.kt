@@ -1,23 +1,21 @@
 package casa.nerds.homie.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import casa.nerds.homie.config.Mode
@@ -26,7 +24,7 @@ import java.net.Inet4Address
 
 /** Whose DNS choice a picker edits. */
 sealed interface Target {
-  /** The network the device is on: its saved entry, created on first save. */
+  /** The choice that applies where the device is: its network's saved entry if it has one, else the common choice. */
   data object Here : Target
 
   /** Every network without an entry of its own. */
@@ -84,115 +82,112 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit) {
 
   // A tv-material Surface at the root sets the content color every Text inherits.
   Surface(Modifier.fillMaxSize(), colors = SurfaceDefaults.colors(containerColor = Palette.background, contentColor = Palette.text)) {
-  BoxWithConstraints(Modifier.fillMaxSize()) {
-  val layout = Layout.of(model.tv, maxWidth.value, maxHeight.value)
-  CompositionLocalProvider(LocalLayout provides layout) {
-  // The backdrop reaches the edges of the window; each screen keeps its own margins inside it.
-  Box(Modifier.fillMaxSize().backdrop(top.screen == Screen.Home, layout.wide, lit).systemBarsPadding()) {
-  key(top) {
-    when (val s = top.screen) {
-      Screen.Home ->
-        HomeScreen(
-          model = model,
-          slot = top.focus,
-          onToggle = { if (model.running) model.turnOff() else requestOn() },
-          onPicker = { push(Screen.Picker(Target.Here)) },
-          onRecent = { push(Screen.Recent) },
-          onAdvanced = { push(Screen.Advanced) },
-        )
-      else ->
-        Box(Modifier.fillMaxSize().padding(horizontal = layout.horizontal, vertical = layout.vertical)) {
-    when (s) {
-      Screen.Home -> Unit
-      Screen.Advanced -> AdvancedScreen(model, onNetworks = { push(Screen.Networks) }, onWifiNames = askWifiNames)
-      is Screen.Picker -> {
-        val c = model.choiceOf(s.target)
-        PickerScreen(
-          choice = c,
-          title = model.titleOf(s.target),
-          dns = model.network?.dns.orEmpty(),
-          onRouter = { v4 ->
-            model.choose(s.target, c.copy(mode = Mode.ROUTER, ipv4Only = v4))
-            saved()
-          },
-          onPreset = { push(Screen.Protocol(it, s.target)) },
-          // With a touchscreen the keyboard is quicker than four number boxes.
-          onCustomIp = { push(if (touch) Screen.TextEntry(TextKind.IP, s.target) else Screen.IpEntry(s.target)) },
-          onCustomText = { push(Screen.TextEntry(it, s.target)) },
-        )
-      }
-      is Screen.Protocol -> {
-        val c = model.choiceOf(s.target)
-        ProtocolScreen(
-          presetId = s.preset,
-          current = c.protocol.takeIf { c.mode == Mode.PRESET && c.preset == s.preset },
-          onPick = { p ->
-            model.choose(s.target, c.copy(mode = Mode.PRESET, preset = s.preset, protocol = p))
-            saved()
-          },
-        )
-      }
-      is Screen.IpEntry -> {
-        val c = model.choiceOf(s.target)
-        IpEntryScreen(
-          initial = c.customIp.ifEmpty { firstV4 },
-          onSave = { ip ->
-            model.choose(s.target, c.copy(mode = Mode.CUSTOM_IP, customIp = ip))
-            saved()
-          },
-          onKeyboard = {
-            pop()
-            push(Screen.TextEntry(TextKind.IP, s.target))
-          },
-        )
-      }
-      is Screen.TextEntry -> {
-        val c = model.choiceOf(s.target)
-        TextEntryScreen(
-          kind = s.kind,
-          initial =
-            when (s.kind) {
-              TextKind.IP -> c.customIp.ifEmpty { firstV4 }
-              TextKind.TLS -> c.customTls
-              TextKind.HTTPS -> c.customHttps.ifEmpty { "https://" }
-            },
-          onSave = { v ->
-            model.choose(
-              s.target,
-              when (s.kind) {
-                TextKind.IP -> c.copy(mode = Mode.CUSTOM_IP, customIp = v)
-                TextKind.TLS -> c.copy(mode = Mode.CUSTOM_TLS, customTls = v)
-                TextKind.HTTPS -> c.copy(mode = Mode.CUSTOM_HTTPS, customHttps = v)
-              },
-            )
-            saved()
-          },
-          onCancel = { pop() },
-        )
-      }
-      Screen.Networks ->
-        NetworksScreen(
-          model = model,
-          onOpen = { push(Screen.Network(it)) },
-          onOther = { push(Screen.Picker(Target.Other)) },
-        )
-      is Screen.Network ->
-        NetworkScreen(
-          model = model,
-          index = s.index,
-          onPicker = { push(Screen.Picker(Target.Saved(s.index))) },
-          onForget = {
-            model.forget(s.index)
-            pop()
-          },
-        )
-      Screen.Recent -> RecentScreen(model)
-    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+      val layout = Layout.of(model.tv, maxWidth.value, maxHeight.value)
+      CompositionLocalProvider(LocalLayout provides layout) {
+        // The backdrop reaches the edges of the window; each screen keeps its own margins inside it.
+        Box(Modifier.fillMaxSize().backdrop(top.screen == Screen.Home, layout.wide, lit).systemBarsPadding()) {
+          key(top) {
+            when (val s = top.screen) {
+              Screen.Home ->
+                HomeScreen(
+                  model = model,
+                  slot = top.focus,
+                  onToggle = { if (model.running) model.turnOff() else requestOn() },
+                  onPicker = { push(Screen.Picker(Target.Here)) },
+                  onRecent = { push(Screen.Recent) },
+                  onAdvanced = { push(Screen.Advanced) },
+                )
+              Screen.Advanced -> AdvancedScreen(model, top.focus, ::pop, onNetworks = { push(Screen.Networks) }, onWifiNames = askWifiNames)
+              is Screen.Picker -> {
+                val c = model.choiceOf(s.target)
+                PickerScreen(
+                  choice = c,
+                  scope = model.scopeOf(s.target),
+                  dns = model.network?.dns.orEmpty(),
+                  slot = top.focus,
+                  onBack = ::pop,
+                  onRouter = { v4 ->
+                    model.choose(s.target, c.copy(mode = Mode.ROUTER, ipv4Only = v4))
+                    saved()
+                  },
+                  onPreset = { push(Screen.Protocol(it, s.target)) },
+                  // With a touchscreen the keyboard is quicker than four number boxes.
+                  onCustomIp = { push(if (touch) Screen.TextEntry(TextKind.IP, s.target) else Screen.IpEntry(s.target)) },
+                  onCustomText = { push(Screen.TextEntry(it, s.target)) },
+                )
+              }
+              is Screen.Protocol -> {
+                val c = model.choiceOf(s.target)
+                ProtocolScreen(
+                  presetId = s.preset,
+                  current = c.protocol.takeIf { c.mode == Mode.PRESET && c.preset == s.preset },
+                  slot = top.focus,
+                  onBack = ::pop,
+                  onPick = { p ->
+                    model.choose(s.target, c.copy(mode = Mode.PRESET, preset = s.preset, protocol = p))
+                    saved()
+                  },
+                )
+              }
+              is Screen.IpEntry -> {
+                val c = model.choiceOf(s.target)
+                IpEntryScreen(
+                  initial = c.customIp.ifEmpty { firstV4 },
+                  onBack = ::pop,
+                  onSave = { ip ->
+                    model.choose(s.target, c.copy(mode = Mode.CUSTOM_IP, customIp = ip))
+                    saved()
+                  },
+                  onKeyboard = {
+                    pop()
+                    push(Screen.TextEntry(TextKind.IP, s.target))
+                  },
+                )
+              }
+              is Screen.TextEntry -> {
+                val c = model.choiceOf(s.target)
+                TextEntryScreen(
+                  kind = s.kind,
+                  initial =
+                    when (s.kind) {
+                      TextKind.IP -> c.customIp.ifEmpty { firstV4 }
+                      TextKind.TLS -> c.customTls
+                      TextKind.HTTPS -> c.customHttps.ifEmpty { "https://" }
+                    },
+                  onBack = ::pop,
+                  onSave = { v ->
+                    model.choose(
+                      s.target,
+                      when (s.kind) {
+                        TextKind.IP -> c.copy(mode = Mode.CUSTOM_IP, customIp = v)
+                        TextKind.TLS -> c.copy(mode = Mode.CUSTOM_TLS, customTls = v)
+                        TextKind.HTTPS -> c.copy(mode = Mode.CUSTOM_HTTPS, customHttps = v)
+                      },
+                    )
+                    saved()
+                  },
+                  onCancel = ::pop,
+                )
+              }
+              Screen.Networks -> NetworksScreen(model, top.focus, ::pop, onOpen = { push(Screen.Network(it)) }, onOther = { push(Screen.Picker(Target.Other)) })
+              is Screen.Network ->
+                NetworkScreen(
+                  model = model,
+                  index = s.index,
+                  slot = top.focus,
+                  onBack = ::pop,
+                  onPicker = { push(Screen.Picker(Target.Saved(s.index))) },
+                  onForget = {
+                    model.forget(s.index)
+                    pop()
+                  },
+                )
+              Screen.Recent -> RecentScreen(model, ::pop)
+            }
+          }
         }
+      }
     }
-  }
-  }
-  }
-  }
   }
 }

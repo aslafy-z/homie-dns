@@ -73,10 +73,10 @@ object Planner {
     return detected.map { a ->
       val why =
         when {
-          a in used -> "in use"
-          config.mode != Mode.ROUTER -> "not used"
-          config.ipv4Only && a !is Inet4Address -> "ignored, IPv6"
-          else -> "not used"
+          a in used -> "In use"
+          config.mode != Mode.ROUTER -> "Not used"
+          config.ipv4Only && a !is Inet4Address -> "Ignored · IPv6"
+          else -> "Not used"
         }
       Detected(show(a), a in used, why)
     }

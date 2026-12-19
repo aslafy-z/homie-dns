@@ -1,6 +1,7 @@
 package casa.nerds.homie.ui
 
 import casa.nerds.homie.config.Choice
+import casa.nerds.homie.config.Detected
 import casa.nerds.homie.config.Mode
 import casa.nerds.homie.config.Presets
 import casa.nerds.homie.config.Protocol
@@ -55,6 +56,12 @@ object Labels {
     val cut = upstream.indexOf(" · ")
     return if (upstream.length <= 22 || cut < 0) upstream to "" else upstream.substring(0, cut) to upstream.substring(cut + 3)
   }
+
+  /**
+   * What the choice does with a DNS server the network offers. [forwarding] is the tunnel being
+   * up with this choice applied; otherwise a server it would use is only "Selected".
+   */
+  fun offered(d: Detected, forwarding: Boolean): String = if (d.used && !forwarding) "Selected" else d.why
 
   /** The update row: what the updater knows and what a press does. */
   fun update(state: UpdateState, available: Boolean, installed: String, lastCheck: Long, now: Long): String =

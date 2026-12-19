@@ -11,6 +11,8 @@ data class QueryEntry(
   val millis: Int,
   /** The answer records as short lines, empty when there were none. */
   val answers: List<String> = emptyList(),
+  /** Its number since the VPN process started, given by [QueryLog]: two lookups can share a time, a name and a type. */
+  val id: Long = 0,
 )
 
 /** The last [capacity] queries in memory, newest first, and running totals. Nothing is written to disk. */
@@ -22,9 +24,11 @@ class QueryLog(private val capacity: Int = 100) {
   var failed = 0
     private set
 
+  private var last = 0L
+
   @Synchronized
   fun add(e: QueryEntry) {
-    entries.addFirst(e)
+    entries.addFirst(e.copy(id = ++last))
     while (entries.size > capacity) entries.removeLast()
     total++
     if (!e.ok) failed++

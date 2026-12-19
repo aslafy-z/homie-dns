@@ -183,7 +183,7 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onPicker:
       }
       Spacer(Modifier.height(26.dp))
       Column(Modifier.padding(horizontal = 8.dp)) { Destination() }
-      Spacer(Modifier.height(48.dp))
+      Spacer(Modifier.height(64.dp))
       Column(verticalArrangement = Arrangement.spacedBy(8.5.dp)) { Rows(Modifier) }
     }
   }

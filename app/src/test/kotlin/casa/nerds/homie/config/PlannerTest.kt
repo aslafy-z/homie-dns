@@ -16,7 +16,7 @@ class PlannerTest {
     assertEquals(listOf("192.168.1.53"), plan.servers.map { Planner.show(it) })
     assertEquals("Router · 192.168.1.53", plan.label)
     val marks = Planner.annotate(Choice(mode = Mode.ROUTER, ipv4Only = true), detected)
-    assertEquals(listOf("ignored, IPv6", "ignored, IPv6", "in use"), marks.map { it.why })
+    assertEquals(listOf("Ignored · IPv6", "Ignored · IPv6", "In use"), marks.map { it.why })
   }
 
   @Test

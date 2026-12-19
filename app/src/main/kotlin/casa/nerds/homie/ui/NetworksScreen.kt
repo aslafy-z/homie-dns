@@ -1,254 +1,241 @@
 package casa.nerds.homie.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.tv.material3.ListItem
-import androidx.tv.material3.Switch
-import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Text
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.tv.material3.Surface
-import androidx.tv.material3.SurfaceDefaults
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Text
 import casa.nerds.homie.config.MatchKind
+import casa.nerds.homie.config.NetworkRule
 import casa.nerds.homie.config.Planner
 
-/** The rarely needed settings, kept off the home screen. */
+/** The rarely needed settings, and what the network offers, kept off the home screen. */
 @Composable
-fun AdvancedScreen(model: AppModel, onNetworks: () -> Unit, onWifiNames: () -> Unit) {
-  val first = remember { FocusRequester() }
-  LaunchedEffect(Unit) { first.requestFocus() }
+fun AdvancedScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onNetworks: () -> Unit, onWifiNames: () -> Unit) {
+  val layout = LocalLayout.current
+  val type = layout.type
   val config = model.config
-  Column(Modifier.fillMaxSize()) {
-    ScreenTitle("Advanced")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      ListItem(
-        selected = false,
-        onClick = onNetworks,
-        modifier = Modifier.focusRequester(first).onTap(onNetworks),
-        headlineContent = { Text("A DNS per network") },
-        supportingContent = {
-          Text(
-            if (config.rules.isEmpty()) "Off: the same DNS on every network" else if (config.rules.size == 1) "1 network with its own DNS" else "${config.rules.size} networks with their own DNS",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
+  val names = model.wifiNames
+  val updater = model.updater
+  val keys = listOfNotNull("networks", "wifi".takeIf { names != WifiNames.NOT_ON_WIFI }, "updates", "automatic".takeIf { updater.available })
+  val start = remember { slot.start("networks", keys) }
+
+  @Composable
+  fun Rows() {
+    ActionRow(
+      "A DNS per network",
+      onNetworks,
+      Modifier.slot(slot, "networks", start == "networks"),
+      detail =
+        when (config.rules.size) {
+          0 -> "Same DNS on every network"
+          1 -> "1 network with its own DNS"
+          else -> "${config.rules.size} networks with their own DNS"
         },
-        trailingContent = { Chevron() },
-      )
-      val names = model.wifiNames
-      if (names != WifiNames.NOT_ON_WIFI) {
-        ListItem(
-          selected = false,
-          onClick = onWifiNames,
-          modifier = Modifier.onTap(onWifiNames),
-          headlineContent = { Text("Recognize Wi-Fi by name") },
-          supportingContent = {
-            when (names) {
-              WifiNames.OFF -> Text("Off: networks are told apart by their router. Press to allow the Location permission", maxLines = 2, overflow = TextOverflow.Ellipsis)
-              WifiNames.LOCATION_OFF ->
-                Text("Allowed, but the ${model.device}'s Location is off, so Android hides the name. Press to open the Location setting", color = Palette.warn, maxLines = 2, overflow = TextOverflow.Ellipsis)
-              else -> Text("On: ${model.network?.info?.ssid ?: "waiting for the name"}. Press to change the permission", maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+      glyph = Glyph.NETWORK.takeIf { !layout.wide },
+      trail = Trail.MORE,
+    )
+    if (names != WifiNames.NOT_ON_WIFI) {
+      ActionRow(
+        "Recognize Wi-Fi by name",
+        onWifiNames,
+        Modifier.slot(slot, "wifi", start == "wifi"),
+        detail =
+          when (names) {
+            WifiNames.OFF -> "Off · Networks are told apart by their router. Press to allow Location access."
+            WifiNames.LOCATION_OFF -> "Allowed, but Location is off on this ${model.device}, so Android hides the name. Press to open the setting."
+            else -> "On · ${model.network?.info?.ssid ?: "Waiting for the name"}"
           },
-          trailingContent = { Switch(checked = names == WifiNames.ON, onCheckedChange = null) },
-        )
-      }
-      val u = model.updater
-      ListItem(
-        selected = false,
-        onClick = model::updateAction,
-        modifier = Modifier.onTap(model::updateAction),
-        headlineContent = { Text("Updates") },
-        supportingContent = {
-          Column {
-            Text(Labels.update(model.update, u.available, u.installedName, u.lastCheck, System.currentTimeMillis()), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            model.updateError?.let { Text(it, color = Palette.error, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-          }
-        },
+        detailColor = if (names == WifiNames.LOCATION_OFF) Palette.warning else Palette.secondary,
+        glyph = Glyph.WIFI.takeIf { !layout.wide },
+        trail = if (names == WifiNames.ON) Trail.SWITCH_ON else Trail.SWITCH_OFF,
       )
-      if (u.available) {
-        val toggle = { model.switchAutomaticUpdates(!model.automaticUpdates) }
-        ListItem(
-          selected = false,
-          onClick = toggle,
-          modifier = Modifier.onTap(toggle),
-          headlineContent = { Text("Automatic updates") },
-          supportingContent = {
-            Text(
-              if (model.automaticUpdates) "On: checked daily, installed on its own when Android allows it" else "Off: only when you press Updates",
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          },
-          trailingContent = { Switch(checked = model.automaticUpdates, onCheckedChange = null) },
-        )
+    }
+    ActionRow(
+      "Updates",
+      model::updateAction,
+      Modifier.slot(slot, "updates", start == "updates"),
+      detail = Labels.update(model.update, updater.available, updater.installedName, updater.lastCheck, System.currentTimeMillis()),
+      glyph = Glyph.UPDATE.takeIf { !layout.wide },
+    )
+    model.updateError?.let { Text(it, style = type.caption, color = Palette.error, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 22.dp)) }
+    if (updater.available) {
+      ActionRow(
+        "Automatic updates",
+        { model.switchAutomaticUpdates(!model.automaticUpdates) },
+        Modifier.slot(slot, "automatic", start == "automatic"),
+        detail = if (model.automaticUpdates) "On · Checked daily, installed on its own when Android allows it" else "Off · Only when you press Updates",
+        glyph = Glyph.AUTO.takeIf { !layout.wide },
+        trail = if (model.automaticUpdates) Trail.SWITCH_ON else Trail.SWITCH_OFF,
+      )
+    }
+  }
+
+  Page("Advanced", onBack) {
+    if (layout.wide) {
+      Row(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(0.585f).fillMaxHeight().padding(start = 9.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) { Rows() }
+        Spacer(Modifier.width(27.dp))
+        Offered(model, Modifier.weight(0.415f).padding(end = 10.dp))
       }
-      DetectedCard(model)
+    } else {
+      Column(verticalArrangement = Arrangement.spacedBy(8.5.dp)) {
+        Rows()
+        Spacer(Modifier.height(8.dp))
+        Offered(model, Modifier.fillMaxWidth())
+      }
     }
   }
 }
 
-/** Saved networks with their own DNS, then the entry for every other network. */
+/**
+ * The DNS servers the network offers and what the choice does with each. "In use" means the
+ * running tunnel forwards to it, not that it answered; while off, "Selected" says what turning on
+ * would use. Information only: nothing here takes the focus.
+ */
 @Composable
-fun NetworksScreen(model: AppModel, onOpen: (Int) -> Unit, onOther: () -> Unit) {
-  val first = remember { FocusRequester() }
-  LaunchedEffect(Unit) { first.requestFocus() }
+private fun Offered(model: AppModel, modifier: Modifier) {
+  val type = LocalLayout.current.type
+  val network = model.network
+  val phase = model.phase
+  Column(modifier.background(Palette.surface, RoundedCornerShape(21.dp)).padding(horizontal = 26.dp, vertical = 24.dp)) {
+    if (network == null) {
+      Icon(Glyph.WARNING, Palette.warning, size = 32.dp)
+      Text("No network", style = type.title, modifier = Modifier.padding(top = 18.dp, bottom = 10.dp))
+      Text("Connect to Wi-Fi or Ethernet to see the DNS servers offered here.", style = type.text, color = Palette.secondary)
+      return@Column
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      val mark =
+        when {
+          network.info.wifi -> Glyph.WIFI
+          network.info.ethernet -> Glyph.ETHERNET
+          else -> Glyph.NETWORK
+        }
+      Icon(mark, Palette.mintLight, size = 28.dp)
+      Spacer(Modifier.width(12.dp))
+      Text(network.name, style = type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    }
+    network.info.router?.let { Text("Router · $it", style = type.caption, color = Palette.secondary, modifier = Modifier.padding(top = 8.dp)) }
+    Box(Modifier.padding(vertical = 18.dp).fillMaxWidth().height(1.dp).background(Palette.line))
+    Text("DNS from this network", style = type.heading)
+    if (phase == Phase.TROUBLE) Text(model.status.message, style = type.caption, color = Palette.warning, modifier = Modifier.padding(top = 6.dp))
+    val rows = Planner.annotate(model.choiceOf(Target.Here), network.dns)
+    if (rows.isEmpty()) Text("None", style = type.text, color = Palette.secondary, modifier = Modifier.padding(top = 14.dp))
+    for (d in rows.take(SHOWN)) {
+      Text(d.address, style = type.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 14.dp))
+      Text(Labels.offered(d, phase == Phase.ON), style = type.caption, color = if (d.used) Palette.mintLight else Palette.secondary)
+    }
+    if (rows.size > SHOWN) Text("and ${rows.size - SHOWN} more", style = type.caption, color = Palette.secondary, modifier = Modifier.padding(top = 14.dp))
+  }
+}
+
+/** How many offered servers the card lists: more would run under the edge of a TV screen, out of reach. */
+private const val SHOWN = 3
+
+private fun glyphOf(rule: NetworkRule): Glyph =
+  when (rule.kind) {
+    MatchKind.WIFI -> Glyph.WIFI
+    MatchKind.ETHERNET -> Glyph.ETHERNET
+    MatchKind.ROUTER -> Glyph.NETWORK
+  }
+
+/**
+ * The network the device is on, with its own DNS or the way to give it one; the other saved
+ * networks; then the default choice every other network uses.
+ */
+@Composable
+fun NetworksScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onOpen: (Int) -> Unit, onOther: () -> Unit) {
+  val layout = LocalLayout.current
+  val type = layout.type
   val config = model.config
   val info = model.network?.info
   val here = config.ruleFor(info)
   val name = model.network?.name
   // The network the device is on, when it is not saved yet and can be recognized.
   val canAdd = here == null && info?.key() != null && name != null
-  Column(Modifier.fillMaxSize()) {
-    ScreenTitle("A DNS per network", "A saved network keeps its own DNS; every other network uses the common one.")
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      if (canAdd) {
-        val add = {
-          model.addThisNetwork()?.let(onOpen)
-          Unit
-        }
-        ListItem(
-          selected = false,
-          onClick = add,
-          modifier = Modifier.focusRequester(first).onTap(add),
-          headlineContent = { Text("Give $name its own DNS") },
-          supportingContent = { Text("The network you are on now", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          trailingContent = { Text("+", style = MaterialTheme.typography.headlineMedium) },
-        )
+  val keys = config.rules.indices.map { "rule:$it" } + listOfNotNull("add".takeIf { canAdd }, "other")
+  val first =
+    when {
+      here != null -> "rule:${config.rules.indexOf(here)}"
+      canAdd -> "add"
+      else -> "other"
+    }
+  val start = remember { slot.start(first, keys) }
+
+  @Composable
+  fun Saved(i: Int, rule: NetworkRule) {
+    ActionRow(rule.label, { onOpen(i) }, Modifier.slot(slot, "rule:$i", start == "rule:$i"), detail = Labels.choice(rule.choice), glyph = glyphOf(rule), trail = Trail.MORE)
+  }
+
+  Page("A DNS per network", onBack, "Use a different DNS server on a saved network.") {
+    val scroll = if (layout.wide) Modifier.verticalScroll(rememberScrollState()) else Modifier
+    Column(Modifier.then(scroll).padding(horizontal = if (layout.wide) 9.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(8.5.dp)) {
+      SectionLabel("Current network")
+      when {
+        here != null -> Saved(config.rules.indexOf(here), here)
+        canAdd ->
+          ActionRow(
+            "Give $name its own DNS",
+            { model.addThisNetwork()?.let(onOpen) },
+            Modifier.slot(slot, "add", start == "add"),
+            detail = "Not saved yet · It uses the default choice",
+            glyph = if (info.wifi) Glyph.WIFI else if (info.ethernet) Glyph.ETHERNET else Glyph.NETWORK,
+            trail = Trail.MORE,
+          )
+        else -> Text(if (info == null) "No network connection." else "This network has no name or router to recognize it by.", style = type.text, color = Palette.secondary, modifier = Modifier.padding(start = 3.dp, bottom = 6.dp))
       }
-      config.rules.forEachIndexed { i, rule ->
-        ListItem(
-          selected = false,
-          onClick = { onOpen(i) },
-          modifier = (if (i == 0 && !canAdd) Modifier.focusRequester(first) else Modifier).onTap { onOpen(i) },
-          headlineContent = { Text(if (rule == here) "${rule.label} (connected)" else rule.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          supportingContent = { Text(Labels.choice(rule.choice), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-          trailingContent = { Chevron() },
-        )
+      val others = config.rules.withIndex().filter { it.value != here }
+      if (others.isNotEmpty()) {
+        SectionLabel("Saved networks")
+        for ((i, rule) in others) Saved(i, rule)
       }
-      if (config.rules.isEmpty()) {
-        Text(
-          "No network saved yet.",
-          style = MaterialTheme.typography.bodyLarge,
-          color = Palette.muted,
-          modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
-        )
-      }
-      ListItem(
-        selected = false,
-        onClick = onOther,
-        modifier = (if (config.rules.isEmpty() && !canAdd) Modifier.focusRequester(first) else Modifier).onTap(onOther),
-        headlineContent = { Text(if (config.rules.isEmpty()) "Every network" else "Other networks") },
-        supportingContent = { Text(Labels.choice(config.other), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        trailingContent = { Chevron() },
+      SectionLabel("Default choice")
+      ActionRow(
+        if (config.rules.isEmpty()) "Every network" else "Other networks",
+        onOther,
+        Modifier.slot(slot, "other", start == "other"),
+        detail = Labels.choice(config.other),
+        glyph = Glyph.WORLD,
+        trail = Trail.MORE,
       )
     }
   }
 }
 
-/** One saved network: change its DNS, or forget it. */
+/** One saved network: change its DNS, or forget it. Forgetting removes the DNS entry only, not the Wi-Fi network. */
 @Composable
-fun NetworkScreen(model: AppModel, index: Int, onPicker: () -> Unit, onForget: () -> Unit) {
+fun NetworkScreen(model: AppModel, index: Int, slot: FocusSlot, onBack: () -> Unit, onPicker: () -> Unit, onForget: () -> Unit) {
   val rule = model.config.rules.getOrNull(index) ?: return
-  val first = remember { FocusRequester() }
-  LaunchedEffect(Unit) { first.requestFocus() }
+  val layout = LocalLayout.current
+  val start = remember { slot.start("dns", listOf("dns", "forget")) }
   val how =
     when (rule.kind) {
-      MatchKind.WIFI -> "Recognized by its Wi-Fi name"
-      MatchKind.ROUTER -> "Recognized by its router's address"
-      MatchKind.ETHERNET -> "Any wired network"
+      MatchKind.WIFI -> "Recognized by its Wi-Fi name."
+      MatchKind.ROUTER -> "Recognized by its router's address."
+      MatchKind.ETHERNET -> "Any wired network."
     }
-  Column(Modifier.fillMaxSize()) {
-    ScreenTitle(rule.label, how)
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      ListItem(
-        selected = false,
-        onClick = onPicker,
-        modifier = Modifier.focusRequester(first).onTap(onPicker),
-        headlineContent = { Text("DNS server") },
-        supportingContent = { Text(Labels.choice(rule.choice), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        trailingContent = { Chevron() },
-      )
-      ListItem(
-        selected = false,
-        onClick = onForget,
-        modifier = Modifier.onTap(onForget),
-        headlineContent = { Text("Forget this network", color = Palette.error) },
-        supportingContent = { Text("It then uses the entry for other networks") },
-      )
+  Page(rule.label, onBack, how) {
+    Column(Modifier.padding(horizontal = if (layout.wide) 9.dp else 0.dp, vertical = if (layout.wide) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(11.5.dp)) {
+      ActionRow("DNS server", onPicker, Modifier.slot(slot, "dns", start == "dns"), detail = Labels.choice(rule.choice), glyph = Glyph.DNS, trail = Trail.MORE)
+      ActionRow("Forget this network", onForget, Modifier.slot(slot, "forget", start == "forget"), detail = "Use the default DNS choice instead.", glyph = Glyph.TRASH, danger = true)
     }
-  }
-}
-
-/** Below this width the two columns stack. */
-val NARROW = 600.dp
-
-@Composable
-fun Chevron() {
-  Text("›", style = MaterialTheme.typography.headlineMedium)
-}
-
-/** What the network offers, and what the current choice does with it. Information only: not focusable. */
-@Composable
-fun DetectedCard(model: AppModel) {
-  val network = model.network
-  Surface(
-    modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(12.dp),
-    colors = SurfaceDefaults.colors(containerColor = Palette.surface),
-  ) {
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-      Text(
-        if (network == null) "No network connection" else "DNS servers offered by ${network.name}",
-        style = MaterialTheme.typography.titleSmall,
-        color = Palette.muted,
-      )
-      network?.info?.router?.let { Text("Router $it", style = MaterialTheme.typography.bodyMedium, color = Palette.muted) }
-      val rows = network?.let { Planner.annotate(model.choiceOf(Target.Here), it.dns) }.orEmpty()
-      if (network != null && rows.isEmpty()) Text("None", style = MaterialTheme.typography.bodyMedium)
-      for (d in rows.take(4)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          Text(
-            d.address,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (d.used) Palette.text else Palette.muted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-          )
-          Spacer(Modifier.width(12.dp))
-          // While off the TV uses all of them itself; the tag tells what turning on would do.
-          val why = if (d.used && !model.running) "selected" else d.why
-          Tag(why, if (d.used) Palette.ok else Palette.muted)
-        }
-      }
-    }
-  }
-}
-
-@Composable
-fun Tag(text: String, color: Color) {
-  Box(Modifier.background(color.copy(alpha = 0.14f), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 2.dp)) {
-    Text(text, style = MaterialTheme.typography.labelMedium, color = color)
   }
 }

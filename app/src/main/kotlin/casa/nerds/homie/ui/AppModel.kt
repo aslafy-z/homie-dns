@@ -149,13 +149,19 @@ class AppModel(private val app: Context) {
       is Target.Saved -> config.rules.getOrNull(t.index)?.choice ?: config.other
     }
 
-  /** What a picker for [t] is about, for its title. */
-  fun titleOf(t: Target): String =
-    when (t) {
-      Target.Here -> config.ruleFor(network?.info)?.let { "DNS on ${it.label}" } ?: if (config.rules.isEmpty()) "DNS server" else "DNS on other networks"
-      Target.Other -> if (config.rules.isEmpty()) "DNS on every network" else "DNS on other networks"
-      is Target.Saved -> "DNS on ${config.rules.getOrNull(t.index)?.label ?: "this network"}"
-    }
+  /**
+   * Whose choice a picker for [t] edits, as the picker names it before anything changes: a saved
+   * network, else the common choice. A network is named only when it has an entry of its own.
+   */
+  fun scopeOf(t: Target): String {
+    val rule =
+      when (t) {
+        Target.Here -> config.ruleFor(network?.info)
+        Target.Other -> null
+        is Target.Saved -> config.rules.getOrNull(t.index)
+      }
+    return rule?.label ?: if (config.rules.isEmpty()) "Every network" else "Other networks"
+  }
 
   /** Saves [c] for [t]; a running VPN switches to it at once. */
   fun choose(t: Target, c: Choice) {
