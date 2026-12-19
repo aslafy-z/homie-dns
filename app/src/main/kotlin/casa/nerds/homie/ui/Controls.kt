@@ -89,13 +89,13 @@ fun DrawScope.surface(base: Color, focus: Float, radius: Dp) {
 }
 
 /** How tall a row is at least, how round, and how much room it keeps above and below its text. */
-enum class RowSize(val minHeight: Dp, val radius: Dp, val pad: Dp) {
+enum class RowSize(val minHeight: Dp, val radius: Dp, val pad: Dp, val gap: Dp) {
   /** The rows of the home screen. */
-  HOME(88.dp, 17.dp, 14.dp),
-  LIST(84.dp, 14.dp, 8.dp),
+  HOME(88.dp, 17.dp, 14.dp, 6.dp),
+  LIST(84.dp, 14.dp, 8.dp, 3.dp),
 
   /** The rows of a long list, where five should show at once on a TV. */
-  DENSE(67.dp, 14.dp, 6.dp),
+  DENSE(67.dp, 14.dp, 5.dp, 1.dp),
 }
 
 /** What a row ends with. */
@@ -161,7 +161,7 @@ fun ActionRow(
     }
     Column(Modifier.weight(1f)) {
       Text(title, style = if (plain) type.title.copy(fontWeight = null) else type.title, color = tone.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
-      if (detail != null) Text(detail, style = type.caption, color = tone.detail, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+      if (detail != null) Text(detail, style = type.caption, color = tone.detail, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = size.gap))
     }
     if (aside != null) {
       Spacer(Modifier.width(16.dp))

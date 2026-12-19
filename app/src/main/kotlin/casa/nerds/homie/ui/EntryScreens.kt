@@ -223,7 +223,7 @@ fun TextEntryScreen(kind: TextKind, initial: String, onBack: () -> Unit, onSave:
             }
             .padding(horizontal = 22.dp, vertical = 20.dp),
       )
-      Text(error, style = type.caption, color = if (error.isEmpty()) Color.Transparent else Palette.error, modifier = Modifier.padding(top = 14.dp, bottom = 14.dp, start = 2.dp))
+      Text(error, style = type.caption, color = if (error.isEmpty()) Color.Transparent else Palette.error, modifier = Modifier.padding(top = 16.dp, bottom = 22.dp, start = 2.dp))
       if (layout.wide) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
           PillButton("Save", { save() })
