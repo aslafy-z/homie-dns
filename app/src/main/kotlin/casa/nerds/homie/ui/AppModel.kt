@@ -96,7 +96,7 @@ class AppModel(private val app: Context) {
 
   private var stopListening: (() -> Unit)? = null
   private val watcher =
-    NetworkWatcher(app, main) {
+    NetworkWatcher(app, main, useNames = { config.wifiNames }) {
       network = it
       refreshSteps()
     }
@@ -171,7 +171,8 @@ class AppModel(private val app: Context) {
           Planner.wantsLocal(choiceOf(Target.Here), network?.dns.orEmpty())
       Step.BATTERY -> app.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(app.packageName) == false && batteryScreen != null
       Step.DATA -> app.getSystemService(ConnectivityManager::class.java)?.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
-      Step.WIFI_NAMES -> wifiNames.let { it == WifiNames.OFF || it == WifiNames.LOCATION_OFF }
+      // Not offered again once the user turned names off on purpose.
+      Step.WIFI_NAMES -> config.wifiNames && wifiNames.let { it == WifiNames.OFF || it == WifiNames.LOCATION_OFF }
     }
 
   /**
@@ -264,15 +265,27 @@ class AppModel(private val app: Context) {
     get() {
       val info = network?.info
       if (info == null || !info.wifi) return WifiNames.NOT_ON_WIFI
-      val allowed =
-        app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-          app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
       return when {
-        !allowed -> WifiNames.OFF
+        !config.wifiNames || !locationAllowed -> WifiNames.OFF
         !locationOn() -> WifiNames.LOCATION_OFF
         else -> WifiNames.ON
       }
     }
+
+  /** The app may use the location, which is what Android asks before it shows Wi-Fi names. */
+  val locationAllowed: Boolean
+    get() =
+      app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+  val locationEnabled: Boolean
+    get() = locationOn()
+
+  /** Turns the use of Wi-Fi names on or off; both processes read the network again. */
+  fun useWifiNames(on: Boolean) {
+    save(config.copy(wifiNames = on))
+    refreshNetwork()
+  }
 
   private fun locationOn(): Boolean =
     if (Build.VERSION.SDK_INT >= 28) app.getSystemService(LocationManager::class.java)?.isLocationEnabled == true

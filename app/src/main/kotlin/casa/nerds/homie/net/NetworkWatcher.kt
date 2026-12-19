@@ -30,7 +30,13 @@ data class Underlying(val network: Network, val kind: String, val info: NetworkI
  * validated ones first. Reading these networks, not the default one, keeps working while the
  * tunnel is up and is itself the default network.
  */
-class NetworkWatcher(private val context: Context, private val handler: Handler, private val onChange: (Underlying?) -> Unit) {
+class NetworkWatcher(
+  private val context: Context,
+  private val handler: Handler,
+  /** Whether to read the Wi-Fi name at all (the user's choice); restart() after it changes. */
+  private val useNames: () -> Boolean = { true },
+  private val onChange: (Underlying?) -> Unit,
+) {
   private val cm = context.getSystemService(ConnectivityManager::class.java)
   private val caps = HashMap<Network, NetworkCapabilities>()
   private val links = HashMap<Network, LinkProperties>()
@@ -115,7 +121,7 @@ class NetworkWatcher(private val context: Context, private val handler: Handler,
     return NetworkInfo(
       wifi = wifi,
       ethernet = c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
-      ssid = if (wifi) ssid(c) else null,
+      ssid = if (wifi && useNames()) ssid(c) else null,
       router = router,
       dns = lp.dnsServers.toList(),
     )

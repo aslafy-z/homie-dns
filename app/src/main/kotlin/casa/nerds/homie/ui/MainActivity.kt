@@ -65,16 +65,25 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  /** The Advanced switch: off turns names off at once; on goes through what Android still needs. */
   private fun askWifiNames() {
     when (model.wifiNames) {
-      WifiNames.OFF -> {
+      WifiNames.ON, WifiNames.LOCATION_OFF -> model.useWifiNames(false)
+      WifiNames.OFF -> enableWifiNames()
+      WifiNames.NOT_ON_WIFI -> Unit
+    }
+  }
+
+  /** Turns names on, then asks for the location permission, then for Location, when missing. */
+  private fun enableWifiNames() {
+    if (!model.config.wifiNames) model.useWifiNames(true)
+    when {
+      !model.locationAllowed -> {
         awaiting = true
         // Android 12+ ignores a request for precise location made without the approximate one.
         location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
       }
-      WifiNames.LOCATION_OFF -> openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-      WifiNames.ON -> openSettings(appDetails())
-      WifiNames.NOT_ON_WIFI -> Unit
+      !model.locationEnabled -> openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
     }
   }
 
@@ -91,7 +100,7 @@ class MainActivity : ComponentActivity() {
         }
       Step.BATTERY -> openSettings(*listOfNotNull(model.batteryScreen).toTypedArray(), appDetails())
       Step.DATA -> openSettings(Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.fromParts("package", packageName, null)), appDetails())
-      Step.WIFI_NAMES -> askWifiNames()
+      Step.WIFI_NAMES -> enableWifiNames()
     }
   }
 

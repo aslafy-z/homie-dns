@@ -59,8 +59,10 @@ fun AdvancedScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onNetwo
         Modifier.slot(slot, "wifi", start == "wifi"),
         detail =
           when (names) {
-            WifiNames.OFF -> "Off · Networks are told apart by their router. Press to allow Location access."
-            WifiNames.LOCATION_OFF -> "Allowed, but Location is off on this ${model.device}, so Android hides the name. Press to open the setting."
+            WifiNames.OFF ->
+              if (model.config.wifiNames) "Off · Networks are told apart by their router. Press to allow Location access."
+              else "Off · Networks are told apart by their router."
+            WifiNames.LOCATION_OFF -> "On, but Location is off on this ${model.device}, so Android hides the name. Turn Location on in the settings, or press to turn this off."
             else -> "On · ${model.network?.info?.ssid ?: "Waiting for the name"}"
           },
         detailColor = if (names == WifiNames.LOCATION_OFF) Palette.warning else Palette.secondary,

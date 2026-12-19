@@ -26,6 +26,14 @@ class ConfigTest {
   }
 
   @Test
+  fun `wifi names are on unless turned off, and the choice is kept`() {
+    assertTrue(Config().wifiNames)
+    assertTrue(Config.decode("enabled=true\n").wifiNames)
+    val off = Config(wifiNames = false)
+    assertEquals(false, Config.decode(off.encode()).wifiNames)
+  }
+
+  @Test
   fun `falls back to defaults on unknown or broken values`() {
     assertEquals(Config(), Config.decode(""))
     assertEquals(Config(), Config.decode("enabled=maybe\nrule=SPACESHIP\tx\nother=1\ngarbage"))

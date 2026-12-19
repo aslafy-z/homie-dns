@@ -154,7 +154,7 @@ class DnsVpnService : VpnService() {
     wake = pipe
     workers = ThreadPoolExecutor(1, 4, 30, TimeUnit.SECONDS, ArrayBlockingQueue(64), ThreadPoolExecutor.DiscardOldestPolicy())
     // The upstream first, then the reader: the first queries arrive as soon as the tunnel is up.
-    watcher = NetworkWatcher(this, main) { u ->
+    watcher = NetworkWatcher(this, main, useNames = { config.wifiNames }) { u ->
       underlying = u
       rebuild()
     }.also { it.start() }
