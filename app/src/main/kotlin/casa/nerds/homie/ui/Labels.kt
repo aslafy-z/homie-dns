@@ -137,5 +137,11 @@ object Labels {
     }
   }
 
+  /**
+   * A hostname or an address that may take several lines: it then breaks after a dot or a colon
+   * (an invisible break point follows each) before it breaks inside a label.
+   */
+  fun wrapping(name: String): String = name.replace(".", ".\u200B").replace(":", ":\u200B")
+
   private const val FAILED = "failed: "
 }

@@ -46,6 +46,14 @@ class RecentTest {
     assertEquals(Answers.Record("AAAA", "2001:db8::18", "300 s"), Answers.record("AAAA 2001:db8::18 · TTL 300"))
     assertEquals(Answers.Record("TYPE99", "12 bytes", ""), Answers.record("TYPE99 12 bytes"))
     assertEquals(Answers.Record("A", "", ""), Answers.record("A"))
+    assertEquals(Answers.Record("CNAME", "teams.office.com", "259,194 s"), Answers.record("CNAME teams.office.com · TTL 259194"))
+  }
+
+  @Test
+  fun `a name on several lines breaks after its dots and colons`() {
+    assertEquals("teams.\u200Boffice.\u200Bcom", Labels.wrapping("teams.office.com"))
+    assertEquals("2001:\u200Bdb8:\u200B:\u200B18", Labels.wrapping("2001:db8::18"))
+    assertEquals("localhost", Labels.wrapping("localhost"))
   }
 
   @Test

@@ -456,7 +456,7 @@ private fun TableRow(e: QueryEntry, time: String, open: Boolean, page: Int, onPa
       Text(e.type, style = type.label, color = tone.accent, maxLines = 1, modifier = Modifier.width(TYPE))
       Column(Modifier.weight(1f).padding(end = 10.dp)) {
         // A closed row keeps both ends of a long name; the open one shows all of it.
-        Text(e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 3 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
+        Text(if (open) Labels.wrapping(e.name) else e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 3 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
         Text(time, style = type.caption.copy(lineHeight = 22.sp), color = tone.detail, maxLines = 1)
       }
       Result(e, focus, Modifier.width(RESULT))
@@ -537,7 +537,7 @@ private fun CompactRow(e: QueryEntry, time: String, open: Boolean, rule: Boolean
         }
         Spacer(Modifier.width(9.dp))
         // A closed row keeps both ends of a long name; the open one shows all of it.
-        Text(e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 4 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+        Text(if (open) Labels.wrapping(e.name) else e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 4 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
         Spacer(Modifier.width(8.dp))
         Icon(if (open) Glyph.UP else Glyph.DOWN, tone.mark, Modifier.padding(top = 3.5.dp), size = CHEVRON)
       }
@@ -580,7 +580,7 @@ private fun Records(e: QueryEntry, shown: IntRange, kind: Dp, gap: Dp, ruled: Bo
     Row(Modifier.padding(bottom = gap)) {
       Text(record.type, style = type.caption, color = Palette.secondary, maxLines = 1, modifier = Modifier.width(kind))
       // An IPv6 address or a long target takes the lines it needs.
-      Text(record.value, style = type.caption, color = Palette.mintLight, modifier = Modifier.weight(1f).padding(end = 12.dp))
+      Text(Labels.wrapping(record.value), style = type.caption, color = Palette.mintLight, modifier = Modifier.weight(1f).padding(end = 12.dp))
       Text(record.ttl, style = type.caption, color = Palette.secondary, maxLines = 1)
     }
   }

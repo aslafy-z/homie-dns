@@ -1,5 +1,7 @@
 package casa.nerds.homie.ui
 
+import java.util.Locale
+
 /** The answer records of an open lookup, as the recent queries screen lays them out. */
 object Answers {
   /**
@@ -8,7 +10,7 @@ object Answers {
    */
   const val PAGE = 6
 
-  /** One record: its type, its value, and its TTL as "60 s" (empty when the line has none). */
+  /** One record: its type, its value, and its TTL as "60 s" or "86,400 s" (empty when the line has none). */
   data class Record(val type: String, val value: String, val ttl: String)
 
   /** Splits an answer line ("A 192.0.2.1 · TTL 60"). */
@@ -16,7 +18,8 @@ object Answers {
     val type = line.substringBefore(' ')
     val rest = line.substringAfter(' ', "")
     val ttl = rest.substringAfterLast(TTL, "")
-    return Record(type, if (ttl.isEmpty()) rest else rest.substringBeforeLast(TTL), if (ttl.isEmpty()) "" else "$ttl s")
+    val seconds = ttl.toLongOrNull()?.let { String.format(Locale.US, "%,d", it) } ?: ttl
+    return Record(type, if (ttl.isEmpty()) rest else rest.substringBeforeLast(TTL), if (ttl.isEmpty()) "" else "$seconds s")
   }
 
   /** How many pages [total] records take. */
