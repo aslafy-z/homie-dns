@@ -20,7 +20,6 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import casa.nerds.homie.config.Mode
 import casa.nerds.homie.config.Planner
-import casa.nerds.homie.dns.QueryEntry
 import java.net.Inet4Address
 
 /** Whose DNS choice a picker edits. */
@@ -53,8 +52,6 @@ sealed interface Screen {
   data class Network(val index: Int) : Screen
 
   data object Recent : Screen
-
-  data class Query(val entry: QueryEntry) : Screen
 }
 
 enum class TextKind { IP, TLS, HTTPS }
@@ -187,8 +184,7 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit) {
             pop()
           },
         )
-      Screen.Recent -> RecentScreen(model, onOpen = { push(Screen.Query(it)) })
-      is Screen.Query -> QueryScreen(s.entry, model.status.upstream)
+      Screen.Recent -> RecentScreen(model)
     }
   }
   }
