@@ -3,8 +3,6 @@ package casa.nerds.homie.ui
 import android.view.KeyEvent as NativeKeyEvent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,9 +79,8 @@ fun IpEntryScreen(initial: String, onBack: () -> Unit, onSave: (String) -> Unit,
     Row(Modifier.padding(start = if (layout.wide) 12.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
       for (i in 0..3) {
         if (i > 0) Box(Modifier.padding(horizontal = if (layout.wide) 9.dp else 3.dp).size(if (layout.wide) 8.dp else 5.dp).background(Palette.secondary, CircleShape))
-        val source = remember { MutableInteractionSource() }
-        val focused by source.collectIsFocusedAsState()
-        val focus by animateFloatAsState(if (focused) 1f else 0f, motion(Motion.FOCUS), label = "focus")
+        val held = remember { mutableStateOf(false) }
+        val focus by animateFloatAsState(if (held.value) 1f else 0f, motion(Motion.FOCUS), label = "focus")
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
           // The arrows show on the number Up and Down change.
           Icon(Glyph.UP, Palette.mintLight.copy(alpha = focus), size = 26.dp)
@@ -111,7 +108,7 @@ fun IpEntryScreen(initial: String, onBack: () -> Unit, onSave: (String) -> Unit,
                 }
                 true
               }
-              .press(source) { if (touch) onKeyboard() else onSave(editor.text) }
+              .press(held) { if (touch) onKeyboard() else onSave(editor.text) }
               .semantics { contentDescription = "Number ${i + 1} of 4" },
             contentAlignment = Alignment.Center,
           ) {

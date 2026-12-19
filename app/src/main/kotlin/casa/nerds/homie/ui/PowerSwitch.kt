@@ -7,15 +7,16 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,8 +71,7 @@ fun PowerSwitch(bead: Bead, state: String, onClick: () -> Unit, modifier: Modifi
   val last = remember { object { var lit = Bead.ON } }
   if (on) last.lit = bead
   val lit = last.lit
-  val source = remember { MutableInteractionSource() }
-  val focused by source.collectIsFocusedAsState()
+  var focused by remember { mutableStateOf(false) }
   val progress by animateFloatAsState(if (on) 1f else 0f, motion(Motion.SWITCH), label = "bead")
   val ring by animateFloatAsState(if (focused) 1f else 0f, motion(Motion.FOCUS), label = "focus")
   val pulse =
@@ -83,7 +83,8 @@ fun PowerSwitch(bead: Bead, state: String, onClick: () -> Unit, modifier: Modifi
   Canvas(
     modifier
       .size(width, width * RATIO)
-      .toggleable(value = on, interactionSource = source, indication = null, role = Role.Switch, onValueChange = { onClick() })
+      .onFocusChanged { focused = it.isFocused }
+      .toggleable(value = on, interactionSource = null, indication = null, role = Role.Switch, onValueChange = { onClick() })
       .semantics {
         contentDescription = "DNS forwarding"
         stateDescription = state

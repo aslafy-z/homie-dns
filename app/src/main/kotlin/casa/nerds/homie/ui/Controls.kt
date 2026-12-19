@@ -4,8 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -23,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,9 +129,8 @@ fun ActionRow(
   aside: (@Composable (Tone) -> Unit)? = null,
 ) {
   val type = LocalLayout.current.type
-  val source = remember { MutableInteractionSource() }
-  val focused by source.collectIsFocusedAsState()
-  val focus by animateFloatAsState(if (focused) 1f else 0f, motion(Motion.FOCUS), label = "focus")
+  val held = remember { mutableStateOf(false) }
+  val focus by animateFloatAsState(if (held.value) 1f else 0f, motion(Motion.FOCUS), label = "focus")
   val tone = Tone(focus, danger, detailColor)
   val role =
     when {
@@ -145,7 +143,7 @@ fun ActionRow(
       .fillMaxWidth()
       .heightIn(min = if (plain) 67.dp else size.minHeight)
       .drawBehind { surface(if (plain) Color.Transparent else Palette.surface, focus, size.radius) }
-      .press(source, role, onClick)
+      .press(held, role, onClick)
       .semantics {
         if (radio != null) selected = radio
         if (trail == Trail.SWITCH_ON) stateDescription = "On"
@@ -204,9 +202,8 @@ private fun SwitchMark(on: Boolean, focus: Float) {
 /** A pill button. [primary] is the one a finger should find first; the focus makes any of them light. */
 @Composable
 fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false) {
-  val source = remember { MutableInteractionSource() }
-  val focused by source.collectIsFocusedAsState()
-  val focus by animateFloatAsState(if (focused) 1f else 0f, motion(Motion.FOCUS), label = "focus")
+  val held = remember { mutableStateOf(false) }
+  val focus by animateFloatAsState(if (held.value) 1f else 0f, motion(Motion.FOCUS), label = "focus")
   Box(
     modifier
       .defaultMinSize(minWidth = 107.dp, minHeight = 48.dp)
@@ -214,7 +211,7 @@ fun PillButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
         val pill = CornerRadius(size.height / 2)
         drawRoundRect(lerp(if (primary) Palette.mintLight else Palette.elevated, Palette.focus, focus), cornerRadius = pill)
       }
-      .press(source, onClick = onClick)
+      .press(held, onClick = onClick)
       .padding(horizontal = 28.dp, vertical = 10.dp),
     contentAlignment = Alignment.Center,
   ) {
@@ -259,8 +256,7 @@ fun Page(title: String, onBack: () -> Unit, subtitle: String? = null, scrolls: B
     val scroll = if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier
     Column(Modifier.fillMaxSize().then(scroll).padding(horizontal = layout.horizontal, vertical = layout.vertical)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
-        val source = remember { MutableInteractionSource() }
-        Box(Modifier.size(48.dp).press(source, onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.size(48.dp).press(remember { mutableStateOf(false) }, onClick = onBack).semantics { contentDescription = "Back" }, contentAlignment = Alignment.CenterStart) {
           Icon(Glyph.BACK, Palette.text)
         }
         Text(title, style = type.page, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })

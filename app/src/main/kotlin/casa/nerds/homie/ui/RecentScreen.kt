@@ -1,8 +1,6 @@
 package casa.nerds.homie.ui
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -151,9 +149,8 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
 private fun QueryRow(e: QueryEntry, time: String, open: Boolean, onClick: () -> Unit, modifier: Modifier) {
   val layout = LocalLayout.current
   val type = layout.type
-  val source = remember { MutableInteractionSource() }
-  val focused by source.collectIsFocusedAsState()
-  val focus by animateFloatAsState(if (focused) 1f else 0f, motion(Motion.FOCUS), label = "focus")
+  val held = remember { mutableStateOf(false) }
+  val focus by animateFloatAsState(if (held.value) 1f else 0f, motion(Motion.FOCUS), label = "focus")
   val tone = Tone(focus)
   val result = lerp(if (e.ok) Palette.text else Palette.error, if (e.ok) Palette.onFocus else Palette.onFocusDestructive, focus)
   val records = lerp(Palette.mintLight, Color(0xFF09594C), focus)
@@ -169,7 +166,7 @@ private fun QueryRow(e: QueryEntry, time: String, open: Boolean, onClick: () -> 
       .fillMaxWidth()
       .heightIn(min = if (layout.wide) 45.5.dp else 84.dp)
       .drawBehind { surface(base, focus, if (layout.wide) 11.dp else 13.dp) }
-      .press(source, onClick = onClick)
+      .press(held, onClick = onClick)
       .semantics { stateDescription = if (open) "Open" else "Closed" }
       .padding(horizontal = if (layout.wide) 15.dp else 17.dp, vertical = if (layout.wide) 9.dp else 14.dp)
   ) {
