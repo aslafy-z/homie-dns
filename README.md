@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/aslafy-z/homie-dns/actions/workflows/ci.yml"><img src="https://github.com/aslafy-z/homie-dns/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/aslafy-z/homie-dns/actions/workflows/release.yml"><img src="https://github.com/aslafy-z/homie-dns/actions/workflows/release.yml/badge.svg" alt="Build"></a>
   <a href="https://github.com/aslafy-z/homie-dns/releases"><img src="https://img.shields.io/github/v/release/aslafy-z/homie-dns?include_prereleases&amp;sort=semver" alt="Release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/aslafy-z/homie-dns" alt="License"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&amp;logoColor=white" alt="Android 8+">
@@ -63,12 +63,15 @@ Homie DNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server
   - Your own: an IPv4 address typed with the arrows or the remote's digit keys, or with the keyboard: an IPv6 address, a DNS-over-TLS hostname, a DNS-over-HTTPS URL.
 - **One DNS per network** (under Advanced): each network you save keeps its own choice (home goes to your home lab, elsewhere stays as the network sets it). Networks are recognized by Wi-Fi name when you allow it, otherwise by their router's address; wired networks as Ethernet. Every other network uses the common choice; pick "As the network sets it" there to leave them alone.
 - **Recent queries**: the last 100 lookups, their time and latency; a row opens on its answer records. Kept in memory only, never on disk, and cleared with one button.
+- **Updates itself** from this repository's releases: checked when you open it and once a day, downloaded on Wi-Fi or Ethernet, checked against its SHA-256, and installed without a prompt on Android 12 or later once it has installed itself once. Can be turned off under Advanced.
 - **Phones and tablets too**: the same app works by touch, in one column on a narrow screen.
 - No blocklists: filtering, if you want it, is the DNS server's job.
 
 ## Install
 
-Download the APK from the [latest release](https://github.com/aslafy-z/homie-dns/releases/latest) and install it with `adb install homie-dns-X.Y.Z.apk`, or with a file manager on the TV. The package is `casa.nerds.homie`. Android runs one VPN at a time: turn any other VPN off first.
+Download [`homie-dns-edge.apk`](https://github.com/aslafy-z/homie-dns/releases/download/edge/homie-dns-edge.apk) (built from every change to `main`) or the APK of the [latest release](https://github.com/aslafy-z/homie-dns/releases/latest), and install it with `adb install`, or with a file manager on the TV. The package is `casa.nerds.homie`. Android runs one VPN at a time: turn any other VPN off first.
+
+After that the app keeps itself up to date from the channel it came from (edge or tagged releases). The first update asks to allow installs from Homie DNS and to confirm; from then on, on Android 12 or later, updates install without a prompt.
 
 The first time you turn it on, Android asks to allow the VPN connection: press OK.
 
@@ -104,6 +107,7 @@ The VPN runs in its own small process; the screen's process exits as soon as you
 | VPN (asked by Android once) | to carry the device's DNS lookups; nothing else is routed into the tunnel |
 | Location (optional) | Android shows Wi-Fi names only to apps allowed to use the location; Homie DNS reads the name to tell networks apart and nothing else. Without it, networks are recognized by their router's address. |
 | Run at startup, foreground service | to come back on after a reboot or an update |
+| Install apps | to install its own updates; it only ever installs APKs from this repository's releases that match their published SHA-256 |
 
 ## Limits
 
@@ -125,11 +129,16 @@ To check on an emulator: `dev/tv-avd.sh` creates an Android TV 12 emulator (1080
 
 ## Releases
 
-CI (`.github/workflows/ci.yml`) runs the unit tests and builds the debug and release APKs on every pull request and push to `main`; the debug APK is kept as an artifact for 14 days.
+Two channels, both built by `.github/workflows/release.yml`:
 
-A tag `vX.Y.Z` runs `.github/workflows/release.yml`: tests, then the release APK signed with your key, attached to a GitHub release with its SHA-256 and the signing certificate's fingerprint. The versionCode is `X*10000 + Y*100 + Z`.
+- **edge**: every push to `main` replaces the `edge` prerelease.
+- **stable**: a tag `vX.Y.Z` creates the release of that tag, which becomes the latest release.
 
-The release job needs four repository secrets (Settings, Secrets and variables, Actions):
+Each release carries the APK, `version.json` (versionCode, versionName, channel, APK name, SHA-256, size, signer) and `SHA256SUMS`. The versionCode is 100 plus the workflow's run number for both channels, so a later build always installs over an earlier one. The app follows the channel of the build it runs; a local build (versionName `dev`) follows none.
+
+CI (`.github/workflows/ci.yml`) runs the unit tests and builds both APKs on every pull request and keeps them as artifacts for 14 days.
+
+Builds are signed with the repository's debug key (`dev/debug.keystore`, password `android`), so every build installs over the last one. To sign with your own key instead, set four repository secrets (Settings, Secrets and variables, Actions). Changing the key changes the signature: installed builds then need one uninstall before they can update again.
 
 | Secret | Value |
 |---|---|
@@ -149,7 +158,7 @@ gh secret set HOMIE_KEY_ALIAS --body homie
 gh secret set HOMIE_KEY_PASSWORD
 ```
 
-Without the secrets the release job stops before building, rather than publishing an APK signed with a throwaway key. Dependencies are kept current by Renovate (`renovate.json`).
+Dependencies are kept current by Renovate (`renovate.json`).
 
 ## Artwork
 
