@@ -15,6 +15,7 @@ class StatusTest {
         12,
         1,
         listOf(QueryEntry(1700000000000, "example.com", "A", "2 answers", true, 14, listOf("A 192.0.2.1 · TTL 60", "A 192.0.2.2 · TTL 60")), QueryEntry(1, "bad.example", "AAAA", "failed: timeout", false, 4000)),
+        "Wi-Fi home",
       )
     assertEquals(s, Status.decode(s.encode()))
   }

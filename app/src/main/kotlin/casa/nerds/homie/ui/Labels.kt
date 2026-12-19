@@ -1,15 +1,15 @@
 package casa.nerds.homie.ui
 
-import casa.nerds.homie.config.Config
+import casa.nerds.homie.config.Choice
 import casa.nerds.homie.config.Mode
 import casa.nerds.homie.config.Presets
 import casa.nerds.homie.config.Protocol
 
 /** How a choice reads on screen. */
 object Labels {
-  fun choice(c: Config): String =
+  fun choice(c: Choice): String =
     when (c.mode) {
-      Mode.ROUTER -> if (c.ipv4Only) "Router, IPv4 only" else "Router, all servers"
+      Mode.ROUTER -> if (c.ipv4Only) "Router, IPv4 only" else "As the network sets it"
       Mode.PRESET -> {
         val p = Presets.byId(c.preset)?.name ?: c.preset
         if (c.protocol == Protocol.PLAIN) p else "$p, ${c.protocol.title}"

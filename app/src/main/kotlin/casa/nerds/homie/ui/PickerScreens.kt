@@ -24,11 +24,13 @@ import androidx.tv.material3.ListItem
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import casa.nerds.homie.config.Choice
 import casa.nerds.homie.config.Mode
 import casa.nerds.homie.config.Planner
 import casa.nerds.homie.config.Presets
 import casa.nerds.homie.config.Protocol
 import java.net.Inet4Address
+import java.net.InetAddress
 
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null) {
@@ -74,21 +76,22 @@ private fun Choice(
 
 @Composable
 fun PickerScreen(
-  model: AppModel,
+  choice: Choice,
+  title: String,
+  dns: List<InetAddress>,
   onRouter: (ipv4Only: Boolean) -> Unit,
   onPreset: (String) -> Unit,
   onCustomIp: () -> Unit,
   onCustomText: (TextKind) -> Unit,
 ) {
-  val c = model.config
+  val c = choice
   val current = remember { FocusRequester() }
   LaunchedEffect(Unit) { current.requestFocus() }
-  val dns = model.network?.dns.orEmpty()
   val v4 = dns.filterIsInstance<Inet4Address>().map { Planner.show(it) }
   fun req(on: Boolean) = if (on) current else null
 
   Column(Modifier.fillMaxSize()) {
-    ScreenTitle("DNS server", "Where the TV's lookups go while Homie DNS is on")
+    ScreenTitle(title, "Where lookups go while Homie DNS is on")
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Section("From your network")
       val v4Only = c.mode == Mode.ROUTER && c.ipv4Only
@@ -101,8 +104,8 @@ fun PickerScreen(
       )
       val all = c.mode == Mode.ROUTER && !c.ipv4Only
       Choice(
-        "Router, all servers",
-        "Every DNS server the network offers. " + (dns.joinToString(", ") { Planner.show(it) }.ifEmpty { "None found now." }),
+        "As the network sets it",
+        "Every DNS server the network offers, as without Homie DNS. " + (dns.joinToString(", ") { Planner.show(it) }.ifEmpty { "None found now." }),
         all,
         req(all),
         { onRouter(false) },

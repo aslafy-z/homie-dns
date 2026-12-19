@@ -48,6 +48,7 @@ Homie DNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server
   - Router, IPv4 only (DHCP), or Router, all servers, read live from the network.
   - Cloudflare, Quad9, AdGuard, each over standard DNS, DNS-over-TLS or DNS-over-HTTPS.
   - Your own: an IPv4 address typed with the arrows or the remote's digit keys, or with the keyboard: an IPv6 address, a DNS-over-TLS hostname, a DNS-over-HTTPS URL.
+- **One DNS per network**: each network you save keeps its own choice (home goes to your home lab, elsewhere stays as the network sets it). Networks are recognized by Wi-Fi name when you allow it, otherwise by their router's address; wired networks as Ethernet. An "Other networks" entry covers the rest, and leaves their DNS as is unless you pick something.
 - **Recent queries**: the last 100 lookups, their answer records, time and latency; kept in memory only, never on disk, and cleared with one button.
 - **Phones and tablets too**: the same app works by touch, in one column on a narrow screen.
 - No blocklists: filtering, if you want it, is the DNS server's job.
@@ -121,6 +122,14 @@ gh secret set HOMIE_KEY_PASSWORD
 ```
 
 Without the secrets the release job stops before building, rather than publishing an APK signed with a throwaway key. Dependencies are kept current by Renovate (`renovate.json`).
+
+## Permissions
+
+| Permission | Why |
+|---|---|
+| VPN (asked by Android once) | to carry the device's DNS lookups; nothing else is routed into the tunnel |
+| Location (optional) | Android shows Wi-Fi names only to apps allowed to use the location; Homie DNS reads the name to tell networks apart and nothing else. Without it, networks are recognized by their router's address. |
+| Run at startup, foreground service | to come back on after a reboot or an update |
 
 ## Limits
 

@@ -12,47 +12,47 @@ class PlannerTest {
 
   @Test
   fun `router ipv4 only keeps the DHCP server and ignores IPv6 ones`() {
-    val plan = Planner.plan(Config(mode = Mode.ROUTER, ipv4Only = true), detected) as Plan.Plain
+    val plan = Planner.plan(Choice(mode = Mode.ROUTER, ipv4Only = true), detected) as Plan.Plain
     assertEquals(listOf("192.168.1.53"), plan.servers.map { Planner.show(it) })
     assertEquals("Router · 192.168.1.53", plan.label)
-    val marks = Planner.annotate(Config(mode = Mode.ROUTER, ipv4Only = true), detected)
+    val marks = Planner.annotate(Choice(mode = Mode.ROUTER, ipv4Only = true), detected)
     assertEquals(listOf("ignored, IPv6", "ignored, IPv6", "in use"), marks.map { it.why })
   }
 
   @Test
   fun `router all servers keeps the network's order`() {
-    val plan = Planner.plan(Config(mode = Mode.ROUTER, ipv4Only = false), detected) as Plan.Plain
+    val plan = Planner.plan(Choice(mode = Mode.ROUTER, ipv4Only = false), detected) as Plan.Plain
     assertEquals(3, plan.servers.size)
-    assertTrue(Planner.annotate(Config(mode = Mode.ROUTER, ipv4Only = false), detected).all { it.used })
+    assertTrue(Planner.annotate(Choice(mode = Mode.ROUTER, ipv4Only = false), detected).all { it.used })
   }
 
   @Test
   fun `router without an IPv4 server says so`() {
-    val plan = Planner.plan(Config(mode = Mode.ROUTER), detected.take(2))
+    val plan = Planner.plan(Choice(mode = Mode.ROUTER), detected.take(2))
     assertEquals(Plan.Unavailable("This network offers no IPv4 DNS server"), plan)
-    assertEquals(Plan.Unavailable("No DNS server found on this network"), Planner.plan(Config(), emptyList()))
+    assertEquals(Plan.Unavailable("No DNS server found on this network"), Planner.plan(Choice(), emptyList()))
   }
 
   @Test
   fun `presets use their known addresses for every protocol`() {
-    val plain = Planner.plan(Config(mode = Mode.PRESET, preset = "quad9"), detected) as Plan.Plain
+    val plain = Planner.plan(Choice(mode = Mode.PRESET, preset = "quad9"), detected) as Plan.Plain
     assertEquals(listOf("9.9.9.9", "149.112.112.112"), plain.servers.map { Planner.show(it) })
-    val tls = Planner.plan(Config(mode = Mode.PRESET, preset = "cloudflare", protocol = Protocol.TLS), detected) as Plan.Tls
+    val tls = Planner.plan(Choice(mode = Mode.PRESET, preset = "cloudflare", protocol = Protocol.TLS), detected) as Plan.Tls
     assertEquals("one.one.one.one", tls.host)
     assertEquals(2, tls.addresses!!.size)
-    val https = Planner.plan(Config(mode = Mode.PRESET, preset = "adguard", protocol = Protocol.HTTPS), detected) as Plan.Https
+    val https = Planner.plan(Choice(mode = Mode.PRESET, preset = "adguard", protocol = Protocol.HTTPS), detected) as Plan.Https
     assertEquals("https://dns.adguard-dns.com/dns-query", https.url)
-    assertTrue(Planner.annotate(Config(mode = Mode.PRESET), detected).none { it.used })
+    assertTrue(Planner.annotate(Choice(mode = Mode.PRESET), detected).none { it.used })
   }
 
   @Test
   fun `custom choices need a valid value`() {
-    assertEquals(Plan.Unavailable("No custom address set"), Planner.plan(Config(mode = Mode.CUSTOM_IP), detected))
-    val ip = Planner.plan(Config(mode = Mode.CUSTOM_IP, customIp = "192.168.1.53"), detected) as Plan.Plain
+    assertEquals(Plan.Unavailable("No custom address set"), Planner.plan(Choice(mode = Mode.CUSTOM_IP), detected))
+    val ip = Planner.plan(Choice(mode = Mode.CUSTOM_IP, customIp = "192.168.1.53"), detected) as Plan.Plain
     assertEquals("Custom · 192.168.1.53", ip.label)
-    assertTrue(Planner.plan(Config(mode = Mode.CUSTOM_TLS, customTls = "dns.example.com"), detected) is Plan.Tls)
-    assertTrue(Planner.plan(Config(mode = Mode.CUSTOM_HTTPS, customHttps = "https://dns.example.com/q"), detected) is Plan.Https)
-    assertTrue(Planner.plan(Config(mode = Mode.CUSTOM_HTTPS, customHttps = "nope"), detected) is Plan.Unavailable)
+    assertTrue(Planner.plan(Choice(mode = Mode.CUSTOM_TLS, customTls = "dns.example.com"), detected) is Plan.Tls)
+    assertTrue(Planner.plan(Choice(mode = Mode.CUSTOM_HTTPS, customHttps = "https://dns.example.com/q"), detected) is Plan.Https)
+    assertTrue(Planner.plan(Choice(mode = Mode.CUSTOM_HTTPS, customHttps = "nope"), detected) is Plan.Unavailable)
   }
 
   @Test

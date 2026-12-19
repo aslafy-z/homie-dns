@@ -41,14 +41,26 @@ import casa.nerds.homie.config.Planner
 import casa.nerds.homie.vpn.State
 
 @Composable
-fun HomeScreen(model: AppModel, initialFocus: Int, onToggle: () -> Unit, onPicker: () -> Unit, onRecent: () -> Unit) {
+fun HomeScreen(
+  model: AppModel,
+  initialFocus: Int,
+  onToggle: () -> Unit,
+  onPicker: () -> Unit,
+  onNetworks: () -> Unit,
+  onRecent: () -> Unit,
+  onWifiNames: () -> Unit,
+) {
   val toggle = remember { FocusRequester() }
   val dns = remember { FocusRequester() }
+  val networks = remember { FocusRequester() }
   val recent = remember { FocusRequester() }
+  val wifi = remember { FocusRequester() }
   LaunchedEffect(Unit) {
     when (initialFocus) {
       HOME_DNS -> dns
+      HOME_NETWORKS -> networks
       HOME_RECENT -> recent
+      HOME_WIFI -> if (model.wifiNameHidden) wifi else dns
       else -> toggle
     }.requestFocus()
   }
@@ -87,6 +99,9 @@ fun HomeScreen(model: AppModel, initialFocus: Int, onToggle: () -> Unit, onPicke
       )
       if (status.state == State.ON) {
         Text(status.upstream, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (status.scope.isNotEmpty()) {
+          Text("Entry: ${status.scope}", style = MaterialTheme.typography.bodyMedium, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
       }
       Spacer(Modifier.height(28.dp))
       Button(
@@ -101,13 +116,32 @@ fun HomeScreen(model: AppModel, initialFocus: Int, onToggle: () -> Unit, onPicke
 
   @Composable
   fun ActionsPane(modifier: Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      val config = model.config
+      val own = config.ruleFor(model.network?.info) != null
       ListItem(
         selected = false,
         onClick = onPicker,
         modifier = Modifier.focusRequester(dns).onTap(onPicker),
-        headlineContent = { Text("DNS server") },
-        supportingContent = { Text(Labels.choice(model.config), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = { Text(model.titleOf(Target.Here), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = {
+          val choice = Labels.choice(model.choiceOf(Target.Here))
+          Text(if (own) choice else "$choice · same as other networks", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        trailingContent = { Chevron() },
+      )
+      ListItem(
+        selected = false,
+        onClick = onNetworks,
+        modifier = Modifier.focusRequester(networks).onTap(onNetworks),
+        headlineContent = { Text("Networks") },
+        supportingContent = {
+          Text(
+            (if (config.rules.isEmpty()) "No saved network" else "${config.rules.size} saved") + " · Others: ${Labels.choice(config.other)}",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        },
         trailingContent = { Chevron() },
       )
       ListItem(
@@ -123,6 +157,16 @@ fun HomeScreen(model: AppModel, initialFocus: Int, onToggle: () -> Unit, onPicke
         },
         trailingContent = { Chevron() },
       )
+      if (model.wifiNameHidden) {
+        ListItem(
+          selected = false,
+          onClick = onWifiNames,
+          modifier = Modifier.focusRequester(wifi).onTap(onWifiNames),
+          headlineContent = { Text("Recognize Wi-Fi by name") },
+          supportingContent = { Text("Android shows Wi-Fi names only with the Location permission; without it, networks are told apart by their router", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+          trailingContent = { Chevron() },
+        )
+      }
       DetectedCard(model)
     }
   }
@@ -182,11 +226,12 @@ private fun DetectedCard(model: AppModel) {
   ) {
     Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Text(
-        if (network == null) "No network connection" else "DNS servers offered by ${network.kind}",
+        if (network == null) "No network connection" else "DNS servers offered by ${network.name}",
         style = MaterialTheme.typography.titleSmall,
         color = Palette.muted,
       )
-      val rows = network?.let { Planner.annotate(model.config, it.dns) }.orEmpty()
+      network?.info?.router?.let { Text("Router $it", style = MaterialTheme.typography.bodyMedium, color = Palette.muted) }
+      val rows = network?.let { Planner.annotate(model.choiceOf(Target.Here), it.dns) }.orEmpty()
       if (network != null && rows.isEmpty()) Text("None", style = MaterialTheme.typography.bodyMedium)
       for (d in rows.take(4)) {
         Row(verticalAlignment = Alignment.CenterVertically) {

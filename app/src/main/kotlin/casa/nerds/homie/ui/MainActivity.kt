@@ -1,5 +1,6 @@
 package casa.nerds.homie.ui
 
+import android.Manifest
 import android.app.Activity
 import android.net.VpnService
 import android.os.Bundle
@@ -11,6 +12,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 class MainActivity : ComponentActivity() {
   private lateinit var model: AppModel
   private var askingConsent = false
+
+  // Android shows Wi-Fi names only to apps allowed to use the location; nothing else is read.
+  private val location =
+    registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+      askingConsent = false
+      model.refreshNetwork()
+    }
 
   private val consent =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -34,6 +42,11 @@ class MainActivity : ComponentActivity() {
               askingConsent = true
               consent.launch(ask)
             }
+          },
+          askWifiNames = {
+            askingConsent = true
+            // Android 12+ ignores a request for precise location made without the approximate one.
+            location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
           },
         )
       }

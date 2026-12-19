@@ -67,6 +67,7 @@ class DnsVpnService : VpnService() {
   private var state = State.OFF
   private var message = ""
   private var label = ""
+  private var scope = ""
 
   private val clients = mutableListOf<Messenger>()
   private val pushPending = AtomicBoolean(false)
@@ -155,6 +156,8 @@ class DnsVpnService : VpnService() {
 
   private fun reload() {
     config = ConfigStore.read(this)
+    // A permission granted meanwhile may reveal the Wi-Fi name, which picks the network's entry.
+    watcher?.restart()
     rebuild()
   }
 
@@ -162,7 +165,9 @@ class DnsVpnService : VpnService() {
   private fun rebuild() {
     if (tun == null) return
     val u = underlying
-    val plan = if (u == null) Plan.Unavailable("No network connection") else Planner.plan(config, u.dns)
+    val rule = config.ruleFor(u?.info)
+    val plan = if (u == null) Plan.Unavailable("No network connection") else Planner.plan(config.choiceFor(u.info), u.dns)
+    scope = if (u == null) "" else rule?.label ?: "Other networks"
     val old = upstream
     upstream = u?.let { plan.upstream(AndroidNet(it.network)) }
     old?.close()
@@ -229,6 +234,7 @@ class DnsVpnService : VpnService() {
     state = if (why.isEmpty()) State.OFF else State.ERROR
     message = why
     label = ""
+    scope = ""
     log.clear()
     push()
     if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
@@ -246,7 +252,7 @@ class DnsVpnService : VpnService() {
     super.onDestroy()
   }
 
-  private fun status() = Status(state, message, label, log.total, log.failed, log.recent())
+  private fun status() = Status(state, message, label, log.total, log.failed, log.recent(), scope)
 
   private fun schedulePush() {
     if (pushPending.compareAndSet(false, true)) {

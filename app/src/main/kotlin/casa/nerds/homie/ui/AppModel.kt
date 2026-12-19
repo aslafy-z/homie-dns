@@ -14,6 +14,7 @@ import android.os.RemoteException
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import casa.nerds.homie.config.Choice
 import casa.nerds.homie.config.Config
 import casa.nerds.homie.config.ConfigStore
 import casa.nerds.homie.net.NetworkWatcher
@@ -95,8 +96,46 @@ class AppModel(private val app: Context) {
     watcher.stop()
   }
 
-  /** Saves a new choice; a running VPN switches to it at once. */
-  fun choose(c: Config) {
+  /** The choice a picker for [t] edits. */
+  fun choiceOf(t: Target): Choice =
+    when (t) {
+      Target.Here -> config.choiceFor(network?.info)
+      Target.Other -> config.other
+      is Target.Saved -> config.rules.getOrNull(t.index)?.choice ?: config.other
+    }
+
+  /** What a picker for [t] is about, for its title. */
+  fun titleOf(t: Target): String =
+    when (t) {
+      Target.Here -> network?.let { "DNS on ${it.name}" } ?: "DNS on this network"
+      Target.Other -> "DNS on other networks"
+      is Target.Saved -> "DNS on ${config.rules.getOrNull(t.index)?.label ?: "this network"}"
+    }
+
+  /** Saves [c] for [t]; a running VPN switches to it at once. */
+  fun choose(t: Target, c: Choice) {
+    save(
+      when (t) {
+        Target.Here -> network?.let { config.withChoiceFor(it.info, c) } ?: config.copy(other = c)
+        Target.Other -> config.copy(other = c)
+        is Target.Saved -> config.withChoiceAt(t.index, c)
+      }
+    )
+  }
+
+  fun forget(index: Int) = save(config.without(index))
+
+  /** On Wi-Fi, but Android hides its name: the app is not allowed to use the location. */
+  val wifiNameHidden: Boolean
+    get() = network?.info?.let { it.wifi && it.ssid == null } == true
+
+  /** Looks at the network again, after a permission was granted. */
+  fun refreshNetwork() {
+    watcher.restart()
+    if (status.state != State.OFF) app.startService(DnsVpnService.intent(app, DnsVpnService.ACTION_RELOAD))
+  }
+
+  private fun save(c: Config) {
     config = c
     ConfigStore.write(app, c)
     if (status.state != State.OFF) app.startService(DnsVpnService.intent(app, DnsVpnService.ACTION_RELOAD))

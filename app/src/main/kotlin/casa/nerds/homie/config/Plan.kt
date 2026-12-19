@@ -12,7 +12,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.URL
 
-/** Where queries go for a [Config] on the current network, and how to say it on screen. */
+/** Where queries go for a [Choice] on the current network, and how to say it on screen. */
 sealed interface Plan {
   val label: String
 
@@ -37,12 +37,12 @@ sealed interface Plan {
 data class Detected(val address: String, val used: Boolean, val why: String)
 
 object Planner {
-  fun plan(config: Config, detected: List<InetAddress>): Plan =
+  fun plan(config: Choice, detected: List<InetAddress>): Plan =
     when (config.mode) {
       Mode.ROUTER -> {
         val servers = routerServers(config, detected)
         when {
-          servers.isNotEmpty() -> Plan.Plain(servers, "Router · " + servers.joinToString(", ") { show(it) })
+          servers.isNotEmpty() -> Plan.Plain(servers, (if (config.ipv4Only) "Router · " else "Network's DNS · ") + servers.joinToString(", ") { show(it) })
           detected.isEmpty() -> Plan.Unavailable("No DNS server found on this network")
           else -> Plan.Unavailable("This network offers no IPv4 DNS server")
         }
@@ -68,7 +68,7 @@ object Planner {
     }
 
   /** Every server the network offered, marked used or not by the current choice. */
-  fun annotate(config: Config, detected: List<InetAddress>): List<Detected> {
+  fun annotate(config: Choice, detected: List<InetAddress>): List<Detected> {
     val used = if (config.mode == Mode.ROUTER) routerServers(config, detected).toSet() else emptySet()
     return detected.map { a ->
       val why =
@@ -82,7 +82,7 @@ object Planner {
     }
   }
 
-  private fun routerServers(config: Config, detected: List<InetAddress>) =
+  private fun routerServers(config: Choice, detected: List<InetAddress>) =
     detected.filter { !config.ipv4Only || it is Inet4Address }.distinct()
 
   /** An address as people write it: no leading slash, no zone index. */

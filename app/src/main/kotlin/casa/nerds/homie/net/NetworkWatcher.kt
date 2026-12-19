@@ -1,32 +1,47 @@
 package casa.nerds.homie.net
 
-import casa.nerds.homie.dns.quietly
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.wifi.WifiInfo
+import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Handler
-import java.net.InetAddress
+import casa.nerds.homie.config.NetworkInfo
+import casa.nerds.homie.config.Planner
+import casa.nerds.homie.dns.quietly
+import java.net.Inet4Address
 
-/** The physical network the TV is on, and the DNS servers it hands out (DHCP, router advertisements). */
-data class Underlying(val network: Network, val kind: String, val dns: List<InetAddress>)
+/** The physical network the device is on: what the app knows of it, and the handle to bind sockets. */
+data class Underlying(val network: Network, val kind: String, val info: NetworkInfo) {
+  val dns
+    get() = info.dns
+
+  /** How the screen names it: the Wi-Fi name when known. */
+  val name: String
+    get() = info.ssid?.let { "$kind $it" } ?: kind
+}
 
 /**
  * Follows the non-VPN networks and reports the best one: Ethernet before Wi-Fi before the rest,
  * validated ones first. Reading these networks, not the default one, keeps working while the
  * tunnel is up and is itself the default network.
  */
-class NetworkWatcher(context: Context, private val handler: Handler, private val onChange: (Underlying?) -> Unit) {
+class NetworkWatcher(private val context: Context, private val handler: Handler, private val onChange: (Underlying?) -> Unit) {
   private val cm = context.getSystemService(ConnectivityManager::class.java)
   private val caps = HashMap<Network, NetworkCapabilities>()
   private val links = HashMap<Network, LinkProperties>()
   private var last: Underlying? = null
   private var registered = false
 
+  // Android shows the Wi-Fi name in the capabilities only to callbacks that ask for location
+  // info (API 31+), and only when the app may use the location.
   private val callback =
-    object : ConnectivityManager.NetworkCallback() {
+    object :
+      ConnectivityManager.NetworkCallback(if (Build.VERSION.SDK_INT >= 31) FLAG_INCLUDE_LOCATION_INFO else 0) {
       override fun onCapabilitiesChanged(network: Network, nc: NetworkCapabilities) {
         caps[network] = nc
         publish()
@@ -64,16 +79,44 @@ class NetworkWatcher(context: Context, private val handler: Handler, private val
     last = null
   }
 
+  /** Registers again, to see what a permission granted since then reveals (the Wi-Fi name). */
+  fun restart() {
+    stop()
+    start()
+  }
+
   private fun publish() {
     val best =
       caps.entries
         .filter { (n, c) -> links.containsKey(n) && !c.hasTransport(NetworkCapabilities.TRANSPORT_VPN) }
         .maxByOrNull { (_, c) -> score(c) }
-    val next = best?.let { (n, c) -> Underlying(n, kind(c), links[n]!!.dnsServers.toList()) }
+    val next = best?.let { (n, c) -> Underlying(n, kind(c), info(c, links[n]!!)) }
     if (next != last) {
       last = next
       onChange(next)
     }
+  }
+
+  private fun info(c: NetworkCapabilities, lp: LinkProperties): NetworkInfo {
+    val wifi = c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    val router =
+      lp.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway?.let { Planner.show(it) }
+    return NetworkInfo(
+      wifi = wifi,
+      ethernet = c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET),
+      ssid = if (wifi) ssid(c) else null,
+      router = router,
+      dns = lp.dnsServers.toList(),
+    )
+  }
+
+  @Suppress("DEPRECATION")
+  private fun ssid(c: NetworkCapabilities): String? {
+    val raw =
+      if (Build.VERSION.SDK_INT >= 31) (c.transportInfo as? WifiInfo)?.ssid
+      else context.applicationContext.getSystemService(WifiManager::class.java)?.connectionInfo?.ssid
+    // Without the permission Android answers "<unknown ssid>"; a known name comes in quotes.
+    return raw?.takeIf { it.startsWith("\"") && it.endsWith("\"") && it.length > 2 }?.substring(1, raw.length - 1)
   }
 
   private fun score(c: NetworkCapabilities): Int {

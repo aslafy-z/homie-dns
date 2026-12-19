@@ -6,16 +6,70 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConfigTest {
+  private val home = NetworkInfo(wifi = true, ssid = "home", router = "192.168.1.1")
+  private val cafe = NetworkInfo(wifi = true, ssid = null, router = "10.0.0.1")
+  private val wired = NetworkInfo(ethernet = true, router = "192.168.1.1")
+
   @Test
   fun `round trips every field`() {
-    val c = Config(true, Mode.CUSTOM_HTTPS, false, "quad9", Protocol.TLS, "192.168.0.253", "dns.example.com", "https://dns.example.com/dns-query?a=b")
+    val c =
+      Config(
+        enabled = true,
+        rules =
+          listOf(
+            NetworkRule(MatchKind.WIFI, "home", Choice(Mode.CUSTOM_IP, true, "quad9", Protocol.TLS, "192.168.1.53", "", "")),
+            NetworkRule(MatchKind.ROUTER, "10.0.0.1", Choice(Mode.CUSTOM_HTTPS, customHttps = "https://dns.example.com/dns-query?a=b")),
+          ),
+        other = Choice(Mode.PRESET, preset = "adguard", protocol = Protocol.HTTPS),
+      )
     assertEquals(c, Config.decode(c.encode()))
   }
 
   @Test
   fun `falls back to defaults on unknown or broken values`() {
     assertEquals(Config(), Config.decode(""))
-    assertEquals(Config(), Config.decode("mode=SPACESHIP\nenabled=maybe\npreset=nope\nprotocol=QUIC\ngarbage"))
+    assertEquals(Config(), Config.decode("enabled=maybe\nrule=SPACESHIP\tx\nother=1\ngarbage"))
+  }
+
+  @Test
+  fun `other networks leave DNS as is until told otherwise`() {
+    assertTrue(Config().choiceFor(home).leavesAsIs)
+  }
+
+  @Test
+  fun `a choice made on a network is saved for that network only`() {
+    val c = Config().withChoiceFor(home, Choice(Mode.PRESET))
+    assertEquals(listOf(NetworkRule(MatchKind.WIFI, "home", Choice(Mode.PRESET))), c.rules)
+    assertEquals(Mode.PRESET, c.choiceFor(home).mode)
+    assertTrue(c.choiceFor(cafe).leavesAsIs)
+    // Saving again on the same network edits its entry instead of adding one.
+    assertEquals(1, c.withChoiceFor(home, Choice(Mode.CUSTOM_IP, customIp = "1.2.3.4")).rules.size)
+  }
+
+  @Test
+  fun `without a Wi-Fi name a network is keyed by its router, a wired one as Ethernet`() {
+    assertEquals(MatchKind.ROUTER to "10.0.0.1", cafe.key())
+    assertEquals(MatchKind.ETHERNET to "", wired.key())
+    assertEquals(MatchKind.WIFI to "home", home.key())
+    val c = Config().withChoiceFor(cafe, Choice(Mode.PRESET))
+    assertEquals(Mode.PRESET, c.choiceFor(NetworkInfo(wifi = true, router = "10.0.0.1")).mode)
+    assertTrue(c.choiceFor(NetworkInfo(wifi = true, router = "10.0.0.2")).leavesAsIs)
+  }
+
+  @Test
+  fun `the first saved match wins, and forgetting falls back to other networks`() {
+    val c =
+      Config(
+        rules =
+          listOf(
+            NetworkRule(MatchKind.WIFI, "home", Choice(Mode.PRESET, preset = "quad9")),
+            NetworkRule(MatchKind.ROUTER, "192.168.1.1", Choice(Mode.PRESET, preset = "adguard")),
+          )
+      )
+    assertEquals("quad9", c.choiceFor(home).preset)
+    assertEquals("adguard", c.choiceFor(wired).preset)
+    assertEquals("adguard", c.without(0).choiceFor(home).preset)
+    assertTrue(c.without(0).without(0).choiceFor(home).leavesAsIs)
   }
 }
 
