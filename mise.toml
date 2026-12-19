@@ -24,7 +24,7 @@ run = "emulator -avd tv-homie -no-snapshot-save"
 [tasks.install]
 description = "Build, install and open the debug APK on the device named by ANDROID_SERIAL"
 depends = ["build"]
-run = ["adb install -r app/build/outputs/apk/debug/app-debug.apk", "adb shell am start -n casa.nerds.homie.debug/casa.nerds.homie.ui.MainActivity"]
+run = ["adb install -r app/build/outputs/apk/debug/app-debug.apk", "adb shell am start -n casa.nerds.homie.dev/casa.nerds.homie.ui.MainActivity"]
 
 [tasks.screenshots]
 description = "Retake the README screenshots on the TV emulator named by ANDROID_SERIAL"

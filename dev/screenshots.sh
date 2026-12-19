@@ -7,7 +7,7 @@
 set -eu
 : "${ANDROID_SERIAL:?set ANDROID_SERIAL to the emulator, e.g. emulator-5554}"
 out=docs/screenshots
-pkg=${PKG:-casa.nerds.homie.debug}
+pkg=${PKG:-casa.nerds.homie.dev}
 activity=$pkg/casa.nerds.homie.ui.MainActivity
 mkdir -p "$out"
 focused() { adb shell dumpsys window | grep mCurrentFocus | grep -q "$activity"; }

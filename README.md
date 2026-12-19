@@ -69,7 +69,7 @@ Homie DNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server
 
 ## Install
 
-Download [`homie-dns-edge.apk`](https://github.com/aslafy-z/homie-dns/releases/download/edge/homie-dns-edge.apk) (built from every change to `main`) or the APK of the [latest release](https://github.com/aslafy-z/homie-dns/releases/latest), and install it with `adb install`, or with a file manager on the TV. The package is `casa.nerds.homie`. Android runs one VPN at a time: turn any other VPN off first.
+Download the APK of the [latest release](https://github.com/aslafy-z/homie-dns/releases/latest) (package `casa.nerds.homie`), or [`homie-dns-edge.apk`](https://github.com/aslafy-z/homie-dns/releases/download/edge/homie-dns-edge.apk), built from every change to `main` (Homie DNS Edge, package `casa.nerds.homie.edge`, installed next to the stable app). Install it with `adb install`, or with a file manager on the TV. Android runs one VPN at a time: turn any other VPN off first.
 
 After that the app keeps itself up to date from the channel it came from (edge or tagged releases). The first update asks to allow installs from Homie DNS and to confirm; from then on, on Android 12 or later, updates install without a prompt.
 
@@ -123,7 +123,7 @@ Requirements: JDK 17 or later (CI uses 25), the Android SDK with platform 37.2.
 ./gradlew testDebugUnitTest assembleDebug
 ```
 
-The debug APK is `app/build/outputs/apk/debug/app-debug.apk`, package `casa.nerds.homie.debug`, so it installs beside a release build. With [mise](https://mise.jdx.dev): `mise run test`, `mise run build`, `mise run install`.
+The debug APK is `app/build/outputs/apk/debug/app-debug.apk`: Homie DNS Dev, package `casa.nerds.homie.dev`, installed next to the stable and edge apps (pull request builds are this one). With [mise](https://mise.jdx.dev): `mise run test`, `mise run build`, `mise run install`.
 
 To check on an emulator: `dev/tv-avd.sh` creates an Android TV 12 emulator (1080p, 2 GB), `dev/screenshots.sh` retakes the README screenshots with D-pad key events, and `node dev/readme-art.mjs` frames them and redraws the other README pictures.
 
@@ -131,7 +131,7 @@ To check on an emulator: `dev/tv-avd.sh` creates an Android TV 12 emulator (1080
 
 Two channels, both built by `.github/workflows/release.yml`:
 
-- **edge**: every push to `main` replaces the `edge` prerelease.
+- **edge**: every push to `main` replaces the `edge` prerelease. Its APK is a separate app, Homie DNS Edge (`casa.nerds.homie.edge`), so it installs next to the stable one; `-Phomie.channel=edge` builds it.
 - **stable**: a tag `vX.Y.Z` creates the release of that tag, which becomes the latest release.
 
 Each release carries the APK, `version.json` (versionCode, versionName, channel, APK name, SHA-256, size, signer) and `SHA256SUMS`. The versionCode is 100 plus the workflow's run number for both channels, so a later build always installs over an earlier one. The app follows the channel of the build it runs; a local build (versionName `dev`) follows none.
