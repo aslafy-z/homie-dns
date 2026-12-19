@@ -83,7 +83,8 @@ jobs:
           apk="homie-dns-$HOMIE_VERSION_NAME.apk"
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/$apk"
-          signer=$("$apksigner" verify --print-certs "dist/$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          # "Signer #1 certificate ..." or "V2 Signer: certificate ...", depending on the schemes used.
+          signer=$("$apksigner" verify --print-certs "dist/$apk" | sed -n 's/^.*Signer.* certificate SHA-256 digest: //p' | head -1)
           test -n "$signer"
           echo "SIGNER=$signer" >> "$GITHUB_ENV"
           jq -n \
