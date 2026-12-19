@@ -1,7 +1,7 @@
 [versions]
 androidGradlePlugin = "9.5.3"
 kotlin = "2.5.0"
-androidxActivity = "1.13.0"
+androidxActivity = "1.13.1"
 androidxComposeBom = "2026.12.00"
 androidxTvMaterial = "1.1.0"
 profileinstaller = "1.4.1"
