@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,9 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +47,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
@@ -74,6 +79,9 @@ private val EDGE = 16.dp
 private val TAIL = 14.dp + CHEVRON + EDGE
 private val RADIUS = 17.dp
 
+/** The room a row of the single column keeps on each side. */
+private val INSET = 10.dp
+
 /** The column of the counters, and the width the table needs beside it. */
 private val SIDE = 208.dp
 private val TABLE = 520.dp
@@ -81,10 +89,12 @@ private val TABLE = 520.dp
 /**
  * The lookups forwarded since HomieDNS was turned on. With two panes the counters and Clear
  * stand in a column on the left and the last 100 are a table on the right, the newest first,
- * each row opening in place on its answer records. A row keeps its place under the eyes while
- * new ones arrive above it, and its focus; when the row with the focus leaves the last 100, the
- * oldest one left takes it. Left goes from any row to Clear, and Right from Clear back to the
- * row the focus came from. The list and the counts of the session are kept in memory only.
+ * each row opening in place on its answer records; in one column the counters and Clear are
+ * above rows of two lines. A row keeps its place under the eyes while new ones arrive above
+ * it, and its focus; when the row with the focus leaves the last 100, the oldest one left takes
+ * it. Left goes from any row to Clear, and Right from Clear back to the row the focus came
+ * from (Up on the first row and Down in one column). The list and the counts of the session
+ * are kept in memory only.
  */
 @Composable
 fun RecentScreen(model: AppModel, onBack: () -> Unit) {
@@ -179,7 +189,7 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
     LazyColumn(
       Modifier.fillMaxSize().onFocusChanged { inList = it.hasFocus },
       state = list,
-      verticalArrangement = Arrangement.spacedBy(if (table) 3.dp else 7.5.dp),
+      verticalArrangement = Arrangement.spacedBy(if (table) 3.dp else 0.dp),
     ) {
       // A number the VPN process gives each lookup: two can share a time, a name and a type.
       itemsIndexed(recent, key = { _, e -> e.id }) { index, e ->
@@ -222,7 +232,7 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
           }
           TableRow(e, clock.format(Date(e.atMillis)), isOpen, page, { page = it }, toggle, item, header, more)
         } else {
-          QueryRow(e, clock.format(Date(e.atMillis)), isOpen, toggle, item.then(header))
+          CompactRow(e, clock.format(Date(e.atMillis)), isOpen, rule = index > 0 && !isOpen && open != recent[index - 1].id, toggle, item, header)
         }
       }
     }
@@ -278,15 +288,24 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
       }
     }
   } else {
-    val counters = "${Labels.count(status.queries, "query", "queries")} · ${status.failures} failed · Last 100 kept in memory only"
-    Page("Recent queries", onBack, if (status.queries == 0) "The last 100 queries stay in memory only." else counters, scrolls = false) {
-      if (recent.isEmpty()) {
-        Empty()
-        return@Page
+    Page("Recent queries", onBack, scrolls = false) {
+      // The counters, one pair to a line, and Clear beside them while there is a list to empty.
+      Row(Modifier.fillMaxWidth().padding(start = 4.5.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          val lines = buildList {
+            if (model.allTime.queries > 0 || model.running) add(Triple("All time", model.allTime.queries, model.allTime.failed))
+            if (model.running) {
+              add(Triple("Session", status.queries.toLong(), status.failures.toLong()))
+              add(Triple("Since Clear", status.queriesSinceClear.toLong(), status.failuresSinceClear.toLong()))
+            }
+          }
+          // The first line says what is counted; the next ones are read after it.
+          lines.forEachIndexed { i, (label, queries, failed) -> CountLine(label, queries, failed, unit = i == 0) }
+          Text(if (lines.isEmpty()) "The last 100 queries stay in memory only." else "Last 100 in memory only", style = type.caption, color = Palette.secondary)
+        }
+        if (recent.isNotEmpty()) Clear(Modifier, pill = false)
       }
-      Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Clear(Modifier, pill = true) }
-      Spacer(Modifier.height(12.dp))
-      Lookups(table = false)
+      if (recent.isEmpty()) Empty() else Lookups(table = false)
     }
   }
 }
@@ -314,28 +333,44 @@ private fun Count(label: String, queries: Long, failed: Long) {
   )
 }
 
+/** One pair of counters on a line of a single column; [unit] names what the first number counts. */
+@Composable
+private fun CountLine(label: String, queries: Long, failed: Long, unit: Boolean) {
+  Text(
+    buildAnnotatedString {
+      withStyle(SpanStyle(color = Palette.secondary)) { append("$label  ") }
+      append(Labels.compact(queries))
+      if (unit) append(if (queries == 1L) " query" else " queries")
+      withStyle(SpanStyle(color = Palette.secondary)) { append(" · ") }
+      withStyle(SpanStyle(color = if (failed > 0) Palette.error else Palette.text)) { append("${Labels.compact(failed)} failed") }
+    },
+    style = LocalLayout.current.type.caption,
+  )
+}
+
 /**
- * Empties the list. [pill] is the button of the side column, with the bin. Focused, it is light
- * inside a mint ring, and its red says that OK deletes.
+ * Empties the list. [pill] is the button of the side column, with the bin; above a single
+ * column it is the word alone, in mint. Focused, it is light inside a mint ring, and its red
+ * says that OK deletes.
  */
 @Composable
 private fun ClearButton(onClick: () -> Unit, pill: Boolean, modifier: Modifier = Modifier) {
   val held = remember { mutableStateOf(false) }
   val focus by animateFloatAsState(if (held.value) 1f else 0f, motion(Motion.FOCUS), label = "focus")
-  val ink = lerp(Palette.text, Palette.onFocusDestructive, focus)
+  val ink = lerp(if (pill) Palette.text else Palette.mintLight, Palette.onFocusDestructive, focus)
   Row(
     modifier
-      .heightIn(min = 46.dp)
+      .defaultMinSize(minWidth = 48.dp, minHeight = if (pill) 46.dp else 48.dp)
       .drawBehind {
         val round = CornerRadius(size.height / 2)
-        drawRoundRect(lerp(Palette.elevated, Palette.focus, focus), cornerRadius = round)
+        drawRoundRect(lerp(if (pill) Palette.elevated else Color.Transparent, Palette.focus, focus), cornerRadius = round)
         if (focus > 0f) {
           val ring = 3.dp.toPx()
           drawRoundRect(Palette.mint, Offset(-ring / 2, -ring / 2), Size(size.width + ring, size.height + ring), CornerRadius((size.height + ring) / 2), Stroke(ring), alpha = focus)
         }
       }
       .press(held, onClick = onClick)
-      .padding(horizontal = 24.dp, vertical = 10.dp),
+      .padding(horizontal = if (pill) 24.dp else INSET, vertical = 10.dp),
     horizontalArrangement = Arrangement.Center,
     verticalAlignment = Alignment.CenterVertically,
   ) {
@@ -405,26 +440,7 @@ private fun TableRow(e: QueryEntry, time: String, open: Boolean, page: Int, onPa
     val shown = Answers.shown(e.answers.size, page)
     val pages = Answers.pages(e.answers.size)
     Column(Modifier.padding(start = EDGE, end = TAIL, top = 10.dp, bottom = if (pages > 1) 0.dp else 12.dp)) {
-      if (e.answers.isEmpty()) {
-        // No record to list: what failed, in full, or the plain fact for an answer without any.
-        val whole = Labels.outcome(e.outcome) != e.outcome
-        Text(if (whole) e.outcome else "No records", style = type.caption, color = if (whole) Palette.error else Palette.secondary, modifier = Modifier.padding(start = TYPE))
-        return@Column
-      }
-      Row {
-        Text("Type", style = type.caption, color = Palette.secondary, modifier = Modifier.width(TYPE))
-        Text("Value", style = type.caption, color = Palette.secondary, modifier = Modifier.weight(1f))
-        Text("TTL", style = type.caption, color = Palette.secondary)
-      }
-      Rule(Modifier.padding(top = 4.5.dp, bottom = 7.5.dp))
-      for (i in shown) {
-        val record = Answers.record(e.answers[i])
-        Row(Modifier.padding(bottom = 5.dp)) {
-          Text(record.type, style = type.caption, color = Palette.secondary, maxLines = 1, modifier = Modifier.width(TYPE))
-          Text(record.value, style = type.caption, color = Palette.mintLight, modifier = Modifier.weight(1f).padding(end = 12.dp))
-          Text(record.ttl, style = type.caption, color = Palette.secondary, maxLines = 1)
-        }
-      }
+      Records(e, shown, kind = TYPE, gap = 5.dp, ruled = true)
       if (pages > 1) Rule(Modifier.padding(top = 4.dp))
     }
     if (pages > 1) {
@@ -452,40 +468,88 @@ private fun TableRow(e: QueryEntry, time: String, open: Boolean, page: Int, onPa
   }
 }
 
+/**
+ * One lookup in a single column: its type as a tag before its name, then its time, what it gave
+ * and how long it took. A tap opens it in place on all its answer records. [rule] draws the
+ * hairline that parts it from a closed row above.
+ */
 @Composable
-private fun QueryRow(e: QueryEntry, time: String, open: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun CompactRow(e: QueryEntry, time: String, open: Boolean, rule: Boolean, onClick: () -> Unit, modifier: Modifier, header: Modifier) {
   val type = LocalLayout.current.type
+  // The tag and the records' first column keep their width in step with the text's size.
+  val scale = LocalDensity.current.fontScale
   val held = remember { mutableStateOf(false) }
   val focus by animateFloatAsState(if (held.value) 1f else 0f, motion(Motion.FOCUS), label = "focus")
   val tone = Tone(focus)
-  val result = lerp(if (e.ok) Palette.text else Palette.error, if (e.ok) Palette.onFocus else Palette.onFocusDestructive, focus)
-  val records = lerp(Palette.mintLight, Color(0xFF09594C), focus)
   Column(
-    modifier
-      .fillMaxWidth()
-      .heightIn(min = 84.dp)
-      .drawBehind { surface(if (open) Palette.elevated else Palette.surface, focus, 13.dp) }
-      .press(held, onClick = onClick)
-      .semantics { stateDescription = if (open) "Open" else "Closed" }
-      .padding(horizontal = 17.dp, vertical = 14.dp)
+    modifier.fillMaxWidth().drawBehind {
+      if (rule) drawRect(Palette.line, Offset(INSET.toPx(), 0f), Size(size.width - 2 * INSET.toPx(), 1.dp.toPx()))
+      if (open) surface(Palette.elevated, 0f, RADIUS)
+    }
   ) {
-    // In one column the name has a line of its own, and the rest goes under it.
-    Row(verticalAlignment = Alignment.CenterVertically) {
-      Text(e.name, style = type.title, color = tone.title, maxLines = if (open) 4 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-      Spacer(Modifier.width(12.dp))
-      Icon(if (open) Glyph.UP else Glyph.DOWN, tone.mark, size = 20.dp)
-    }
-    Row(Modifier.padding(top = 6.dp)) {
-      Text("$time · ${e.type} · ", style = type.caption, color = tone.detail)
-      Text(e.outcome, style = type.caption, color = result, maxLines = if (open) 3 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-      Text("${e.millis} ms", style = type.caption, color = tone.detail, modifier = Modifier.padding(start = 8.dp))
-    }
-    if (open) {
-      // The answer's records and their TTL, under the row they belong to.
-      Column(Modifier.padding(top = 8.dp, bottom = 4.dp)) {
-        if (e.answers.isEmpty()) Text("No records", style = type.caption, color = tone.detail)
-        for (line in e.answers) Text(line, style = type.caption, color = records)
+    Column(
+      header
+        .fillMaxWidth()
+        .heightIn(min = 61.dp)
+        .drawBehind { surface(Color.Transparent, focus, RADIUS) }
+        .press(held, onClick = onClick)
+        .semantics { stateDescription = if (open) "Open" else "Closed" }
+        .padding(start = INSET, end = INSET, top = 6.dp, bottom = 5.dp)
+    ) {
+      Row {
+        Box(
+          Modifier.padding(top = 2.dp).widthIn(min = 54.dp * scale).background(lerp(Palette.teal.copy(alpha = 0.45f), Palette.onFocus.copy(alpha = 0.12f), focus), RoundedCornerShape(5.dp)).padding(horizontal = 3.dp),
+          contentAlignment = Alignment.Center,
+        ) {
+          Text(e.type, style = type.label.copy(lineHeight = 22.sp), color = tone.accent, maxLines = 1)
+        }
+        Spacer(Modifier.width(9.dp))
+        // A closed row keeps both ends of a long name; the open one shows all of it.
+        Text(e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 4 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(8.dp))
+        Icon(if (open) Glyph.UP else Glyph.DOWN, tone.mark, Modifier.padding(top = 3.5.dp), size = CHEVRON)
       }
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("$time · ", style = type.caption, color = tone.detail, maxLines = 1)
+        Result(e, focus, Modifier.weight(1f))
+        Text(Labels.millis(e.millis), style = type.caption, color = tone.detail, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+      }
+    }
+    if (!open) return@Column
+    Column(Modifier.padding(start = INSET, end = INSET, bottom = 8.dp)) {
+      Rule(Modifier.padding(bottom = 5.dp))
+      Records(e, e.answers.indices, kind = 76.dp * scale, gap = 0.dp, ruled = false)
+    }
+  }
+}
+
+/**
+ * The answer records of an open lookup as a small table: type, value and TTL, the [shown] ones.
+ * With none to list it says what failed, in full, or that the answer had no record. [kind] is
+ * the width of the type column, [gap] the room under each record; [ruled] parts the head from
+ * the records.
+ */
+@Composable
+private fun Records(e: QueryEntry, shown: IntRange, kind: Dp, gap: Dp, ruled: Boolean) {
+  val type = LocalLayout.current.type
+  if (e.answers.isEmpty()) {
+    val whole = Labels.outcome(e.outcome) != e.outcome
+    Text(if (whole) e.outcome else "No records", style = type.caption, color = if (whole) Palette.error else Palette.secondary, modifier = Modifier.padding(start = if (ruled) kind else 0.dp))
+    return
+  }
+  Row {
+    Text("Type", style = type.caption, color = Palette.secondary, maxLines = 1, modifier = Modifier.width(kind))
+    Text("Value", style = type.caption, color = Palette.secondary, maxLines = 1, modifier = Modifier.weight(1f))
+    Text("TTL", style = type.caption, color = Palette.secondary, maxLines = 1)
+  }
+  if (ruled) Rule(Modifier.padding(top = 4.5.dp, bottom = 7.5.dp)) else Spacer(Modifier.height(3.dp))
+  for (i in shown) {
+    val record = Answers.record(e.answers[i])
+    Row(Modifier.padding(bottom = gap)) {
+      Text(record.type, style = type.caption, color = Palette.secondary, maxLines = 1, modifier = Modifier.width(kind))
+      // An IPv6 address or a long target takes the lines it needs.
+      Text(record.value, style = type.caption, color = Palette.mintLight, modifier = Modifier.weight(1f).padding(end = 12.dp))
+      Text(record.ttl, style = type.caption, color = Palette.secondary, maxLines = 1)
     }
   }
 }
