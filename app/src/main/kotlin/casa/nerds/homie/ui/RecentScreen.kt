@@ -73,14 +73,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 // The columns of the table, and the room a row keeps at each end; the name takes what is left.
-private val TYPE = 76.dp
-private val RESULT = 120.dp
-private val LATENCY = 84.dp
+private val TYPE = 72.dp
+private val RESULT = 118.dp
+private val LATENCY = 78.dp
 private val CHEVRON = 19.dp
 private val EDGE = 16.dp
 
 /** From the latency to the end of a row: what the table's own lines leave free there too. */
-private val TAIL = 14.dp + CHEVRON + EDGE
+private val TAIL = 12.dp + CHEVRON + EDGE
 private val RADIUS = 17.dp
 
 /** The room a row of the single column keeps on each side. */
@@ -461,7 +461,7 @@ private fun TableRow(e: QueryEntry, time: String, open: Boolean, page: Int, onPa
       }
       Result(e, focus, Modifier.width(RESULT))
       Text(Labels.millis(e.millis), style = type.caption, color = tone.detail, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.width(LATENCY))
-      Spacer(Modifier.width(14.dp))
+      Spacer(Modifier.width(12.dp))
       Icon(if (open) Glyph.UP else Glyph.DOWN, tone.mark, size = CHEVRON)
     }
     if (!open) return@Column
