@@ -81,23 +81,23 @@ fun HomeScreen(
       val starting = status.state == State.STARTING
       val trouble = status.state == State.ERROR && running
       Row(verticalAlignment = Alignment.CenterVertically) {
-        PowerSwitch(on = running, starting = starting, trouble = trouble, onClick = onToggle, modifier = Modifier.focusRequester(toggle))
-        Spacer(Modifier.width(28.dp))
-        Column {
-          val word =
-            when {
-              starting -> "Starting"
-              trouble -> "Needs attention"
-              running -> "On"
-              else -> "Off"
-            }
-          Text(word, style = MaterialTheme.typography.displaySmall, color = if (running && !trouble) Palette.mintLight else Palette.text)
-          Text(
-            if (running) "Press OK to turn off" else "Press OK to turn on",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Palette.muted,
-          )
-        }
+        val word =
+          when {
+            starting -> "Starting"
+            trouble -> "Needs attention"
+            running -> "On"
+            else -> "Off"
+          }
+        val bead =
+          when {
+            starting -> Bead.STARTING
+            trouble -> Bead.WARNING
+            running -> Bead.ON
+            else -> Bead.OFF
+          }
+        PowerSwitch(bead, word, onToggle, Modifier.padding(8.dp).focusRequester(toggle))
+        Spacer(Modifier.width(20.dp))
+        Text(word, style = MaterialTheme.typography.displaySmall, color = if (running && !trouble) Palette.mintLight else Palette.text)
       }
       Spacer(Modifier.height(28.dp))
       val detail =
