@@ -119,7 +119,7 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
   val target = remember { FocusRequester() }
   var inList by remember { mutableStateOf(false) }
   // The row the focus was on last, where it returns from Clear.
-  var left by remember { mutableStateOf<Long?>(null) }
+  var origin by remember { mutableStateOf<Long?>(null) }
   val clear = remember { FocusRequester() }
   var onClear by remember { mutableStateOf(false) }
   // Decided while the row that leaves the last 100 still has the focus: once it is gone the
@@ -141,7 +141,7 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
 
   /** From Clear to the row the focus came from, or to the oldest one left when that row is gone. */
   fun toList() {
-    val id = recent.firstOrNull { it.id == left }?.id ?: recent.lastOrNull()?.id ?: return
+    val id = recent.firstOrNull { it.id == origin }?.id ?: recent.lastOrNull()?.id ?: return
     scope.launch {
       if (list.layoutInfo.visibleItemsInfo.none { it.key == id }) list.scrollToItem(recent.indexOfFirst { it.id == id })
       wanted = id
@@ -210,7 +210,7 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
         val item = Modifier.onFocusChanged {
           if (it.hasFocus) {
             held = e.id
-            left = e.id
+            origin = e.id
           }
         }
         // With two panes the list is a column of its own: Left leaves it for Clear, and neither
@@ -218,7 +218,7 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
         val header =
           (if (wants) Modifier.focusRequester(target) else Modifier).focusProperties {
             if (layout.wide) {
-              this.left = clear
+              left = clear
               if (index == 0) up = FocusRequester.Cancel
               if (end && !paged) down = FocusRequester.Cancel
             } else if (index == 0) {
@@ -231,7 +231,7 @@ fun RecentScreen(model: AppModel, onBack: () -> Unit) {
         }
         if (table) {
           val more = Modifier.focusProperties {
-            this.left = clear
+            left = clear
             if (end) down = FocusRequester.Cancel
           }
           TableRow(e, clock.format(Date(e.atMillis)), isOpen, page, { page = it }, toggle, item, header, more)
