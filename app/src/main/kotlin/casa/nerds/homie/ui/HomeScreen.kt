@@ -130,7 +130,7 @@ fun HomeScreen(
         headlineContent = { Text("Recent queries") },
         supportingContent = {
           Text(
-            if (status.queries == 0) "Shows each lookup while Homie DNS is on"
+            if (status.queries == 0) "Shows each lookup while HomieDNS is on"
             else "${Labels.count(status.queries, "query", "queries")} · ${status.failures} failed",
           )
         },
@@ -192,7 +192,7 @@ private val TOAST_CLEARANCE = 40.dp
 private fun Brand() {
   Row(verticalAlignment = Alignment.CenterVertically) {
     Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(56.dp))
-    Text("Homie DNS", style = MaterialTheme.typography.headlineSmall, color = Palette.text)
+    Text("HomieDNS", style = MaterialTheme.typography.headlineSmall, color = Palette.text)
   }
 }
 

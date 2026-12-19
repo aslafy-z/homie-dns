@@ -4,7 +4,7 @@ plugins {
 }
 
 // Which app a release build is: `-Phomie.channel=` release (the default: casa.nerds.homie,
-// "Homie DNS", tagged releases) or edge (casa.nerds.homie.edge, "HomieDNS Edge", the edge
+// "HomieDNS", tagged releases) or edge (casa.nerds.homie.edge, "HomieDNS Edge", the edge
 // releases). Each installs next to the other and updates only from its own channel.
 val releaseChannel = providers.gradleProperty("homie.channel").getOrElse("release")
 require(releaseChannel in listOf("release", "edge")) { "homie.channel is release or edge, not $releaseChannel" }
@@ -62,7 +62,7 @@ android {
         applicationIdSuffix = ".edge"
         resValue("string", "app_name", "HomieDNS Edge")
       } else {
-        resValue("string", "app_name", "Homie DNS")
+        resValue("string", "app_name", "HomieDNS")
       }
     }
   }

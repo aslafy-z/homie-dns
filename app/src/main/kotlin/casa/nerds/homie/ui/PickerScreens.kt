@@ -91,7 +91,7 @@ fun PickerScreen(
   fun req(on: Boolean) = if (on) current else null
 
   Column(Modifier.fillMaxSize()) {
-    ScreenTitle(title, "Where lookups go while Homie DNS is on")
+    ScreenTitle(title, "Where lookups go while HomieDNS is on")
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       Section("From your network")
       val v4Only = c.mode == Mode.ROUTER && c.ipv4Only
@@ -105,7 +105,7 @@ fun PickerScreen(
       val all = c.mode == Mode.ROUTER && !c.ipv4Only
       Choice(
         "As the network sets it",
-        "Every DNS server the network offers, as without Homie DNS. " + (dns.joinToString(", ") { Planner.show(it) }.ifEmpty { "None found now." }),
+        "Every DNS server the network offers, as without HomieDNS. " + (dns.joinToString(", ") { Planner.show(it) }.ifEmpty { "None found now." }),
         all,
         req(all),
         { onRouter(false) },

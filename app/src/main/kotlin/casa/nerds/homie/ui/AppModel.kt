@@ -214,7 +214,7 @@ class AppModel(private val app: Context) {
   }
 
   fun consentRefused() {
-    status = Status(state = State.ERROR, message = "Permission refused. Homie DNS needs it to direct the TV's DNS.")
+    status = Status(state = State.ERROR, message = "Permission refused. HomieDNS needs it to direct the TV's DNS.")
   }
 
   private fun bind() {

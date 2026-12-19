@@ -59,7 +59,7 @@ fun RecentScreen(model: AppModel) {
     }
     if (recent.isEmpty()) {
       Text(
-        if (model.running) "No lookups yet. Open an app and they show up here." else "Turn Homie DNS on to see the TV's lookups here.",
+        if (model.running) "No lookups yet. Open an app and they show up here." else "Turn HomieDNS on to see the TV's lookups here.",
         style = MaterialTheme.typography.bodyLarge,
         color = Palette.muted,
         modifier = Modifier.padding(top = 24.dp),

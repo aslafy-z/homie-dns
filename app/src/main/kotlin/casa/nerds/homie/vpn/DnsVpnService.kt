@@ -139,7 +139,7 @@ class DnsVpnService : VpnService() {
     if (fd == null) {
       // Consent is missing (revoked, or never given on this device).
       ConfigStore.write(this, config.copy(enabled = false))
-      stop("Homie DNS needs permission to run as a VPN. Turn it on again.")
+      stop("HomieDNS needs permission to run as a VPN. Turn it on again.")
       return
     }
     tun = fd
