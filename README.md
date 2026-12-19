@@ -36,7 +36,7 @@ HomieDNS sends the system's DNS lookups of your TV (or phone) to the server you 
   <img src="docs/readme/screen-ip.png" width="49%" alt="Your own address, typed with the arrows or the remote's digit keys">
 </p>
 <p align="center">
-  <img src="docs/readme/screen-recent.png" width="49%" alt="Recent queries: the last 100, in memory only; one row is open on its four answer records">
+  <img src="docs/readme/screen-recent.png" width="49%" alt="Recent queries: all-time, session and since-Clear counts beside the last 100 lookups; one row is open on its four answer records">
   <img src="docs/readme/screen-advanced.png" width="49%" alt="Advanced: a DNS per network, and the DNS servers the network offers">
 </p>
 
