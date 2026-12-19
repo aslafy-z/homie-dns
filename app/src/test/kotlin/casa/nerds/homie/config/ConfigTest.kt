@@ -181,4 +181,16 @@ class OctetEditorTest {
     assertEquals("10.0.0.53", OctetEditor.of("10.0.0.53").text)
     assertEquals("192.168.1.1", OctetEditor.of("2001:db8::1").text)
   }
+
+  @Test
+  fun `why it turned itself off is saved until the user acts`() {
+    for (halt in Halt.entries) {
+      val c = Config(enabled = false, halt = halt)
+      assertEquals(c, Config.decode(c.encode()))
+    }
+    assertEquals(Halt.NONE, Config.decode("enabled=false\n").halt)
+    assertEquals(Halt.NONE, Config.decode("enabled=false\nhalt=SOMETHING_NEWER\n").halt)
+    // A user who was never halted keeps the file an older build wrote and reads.
+    assertFalse(Config(enabled = true).encode().contains("halt"))
+  }
 }

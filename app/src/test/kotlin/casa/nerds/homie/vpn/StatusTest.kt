@@ -1,7 +1,9 @@
 package casa.nerds.homie.vpn
 
+import casa.nerds.homie.dns.Block
 import casa.nerds.homie.dns.QueryEntry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class StatusTest {
@@ -30,5 +32,38 @@ class StatusTest {
   fun `empty or broken text is off`() {
     assertEquals(Status(), Status.decode(""))
     assertEquals(Status(), Status.decode("garbage"))
+  }
+
+  @Test
+  fun `the numbers of the queries and the cause of a block cross too`() {
+    val s =
+      Status(
+        State.ON,
+        upstream = "Router · 192.168.0.253",
+        queries = 2,
+        failures = 1,
+        recent = listOf(QueryEntry(2, "a.example", "A", "1 answer", true, 3, listOf("A 192.0.2.1 · TTL 60"), id = 41), QueryEntry(2, "a.example", "A", "failed: timeout", false, 2000, id = 40)),
+        block = Block.LOCAL_NETWORK,
+      )
+    val back = Status.decode(s.encode())
+    assertEquals(s, back)
+    assertEquals(listOf(41L, 40L), back.recent.map { it.id })
+    assertEquals(Block.LOCAL_NETWORK, back.block)
+  }
+
+  @Test
+  fun `no network is a state of its own`() {
+    assertEquals(State.OFFLINE, Status.decode(Status(State.OFFLINE).encode()).state)
+  }
+
+  @Test
+  fun `the notification says what the tunnel is doing`() {
+    assertEquals("Starting DNS forwarding…", Status(State.STARTING).notice)
+    assertEquals("DNS forwarding is on", Status(State.ON, upstream = "Quad9 · TLS").notice)
+    assertEquals("No network · DNS forwarding will resume", Status(State.OFFLINE).notice)
+    assertEquals("No IPv4 DNS server found on this network", Status(State.ERROR, "No IPv4 DNS server found on this network").notice)
+    assertEquals("Android is blocking HomieDNS's network access", Status(State.ON, block = Block.BACKGROUND).notice)
+    // Never "on" for a tunnel with nowhere to forward to.
+    for (state in listOf(State.OFF, State.STARTING, State.OFFLINE, State.ERROR)) assertFalse(Status(state).notice.endsWith("is on"))
   }
 }
