@@ -168,6 +168,12 @@ class Updater private constructor(private val app: Context) {
   fun install(release: ReleaseManifest, unattended: Boolean) {
     val apk = apkOf(release)
     if (!apk.exists()) return settle(release)
+    // Edge and stable are separate apps: never hand Android an APK of the other one.
+    val pkg = app.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName
+    if (pkg != app.packageName) {
+      settle(release)
+      return set(state, "Version ${release.versionName} is for ${pkg ?: "an unreadable package"}, not ${app.packageName}")
+    }
     set(UpdateState.Installing(release), null)
     val installer = app.packageManager.packageInstaller
     // A session left at its confirmation would wait there next to the new one.
