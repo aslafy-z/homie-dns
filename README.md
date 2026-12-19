@@ -57,6 +57,7 @@ HomieDNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server 
 ## Features
 
 - **On and off** with one switch; it comes back on by itself after a reboot or an update. The home screen says where the system's DNS goes, and says so plainly when it does not: no network, no usable DNS server, Android taking the VPN away or blocking it.
+- **Steps aside for another VPN**: Android runs one VPN at a time. While another app's VPN is on (Tailscale, a work VPN), HomieDNS never cuts it: it reads Off, says which app holds the VPN when it can tell (Tailscale), and turns back on by itself once that VPN is off. **Use HomieDNS instead**, under the warning, takes the VPN over on purpose.
 - **DNS server**:
   - Router, IPv4 only (DHCP), or as the network sets it (every server it offers), read live from the network.
   - Cloudflare, Quad9, AdGuard, each over standard DNS, DNS-over-TLS or DNS-over-HTTPS.
@@ -69,7 +70,7 @@ HomieDNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server 
 
 ## Install
 
-Download the APK of the [latest release](https://github.com/aslafy-z/homie-dns/releases/latest) (package `casa.nerds.homie`), or [`homie-dns-edge.apk`](https://github.com/aslafy-z/homie-dns/releases/download/edge/homie-dns-edge.apk), built from every change to `main` (HomieDNS Edge, package `casa.nerds.homie.edge`, installed next to the stable app). Install it with `adb install`, or with a file manager on the TV. Android runs one VPN at a time: turn any other VPN off first.
+Download the APK of the [latest release](https://github.com/aslafy-z/homie-dns/releases/latest) (package `casa.nerds.homie`), or [`homie-dns-edge.apk`](https://github.com/aslafy-z/homie-dns/releases/download/edge/homie-dns-edge.apk), built from every change to `main` (HomieDNS Edge, package `casa.nerds.homie.edge`, installed next to the stable app). Install it with `adb install`, or with a file manager on the TV. Android runs one VPN at a time: while another VPN is on, HomieDNS waits for it to be off.
 
 After that the app keeps itself up to date from the channel it came from (edge or tagged releases). The first update asks to allow installs from HomieDNS and to confirm; from then on, on Android 12 or later, updates install without a prompt.
 
@@ -100,7 +101,7 @@ The VPN runs in its own process with no UI code in use; the screen is a separate
   <img src="docs/readme/memory.png" width="100%" alt="Two processes: the screen, which exits as soon as you leave it, and the VPN, a DNS forwarder of about 7 MB, the only one that stays.">
 </p>
 
-The VPN runs in its own small process. On a TV the screen's process exits as soon as you leave it, so only the VPN stays in memory; on a phone the app stays in Recents and Android reclaims the screen's memory when it needs to. Measured on the Android TV 12 emulator (x86, 2 GB) with a release build, after lookups and with the app in the background, the VPN process takes 7 MB (PSS).
+The VPN runs in its own small process. On a TV the screen's process exits as soon as you leave it, so only the VPN stays in memory; on a phone the app stays in Recents and Android reclaims the screen's memory when it needs to. Measured on the Android TV 12 emulator (x86, 2 GB) with a release build, after lookups and with the app in the background, the VPN process takes 7 MB (PSS). While another app's VPN is on, the same process stays, without a tunnel, to notice when that VPN is off.
 
 ## Permissions
 
@@ -118,8 +119,8 @@ The VPN runs in its own small process. On a TV the screen's process exits as soo
 
 - DNS over TCP from apps to the virtual server is not answered; the system resolver uses UDP and only falls back to TCP for truncated answers, which the forwarder avoids by fetching the full answer itself.
 - With the system's Private DNS set to automatic, Android also tries DNS-over-TLS to the virtual server, fails, and keeps using plain DNS through the tunnel. Lookups are unaffected.
-- One VPN at a time: HomieDNS cannot run beside a traffic VPN app.
-- An app that resolves names itself, over its own DNS-over-HTTPS, does not ask the system's DNS: its lookups do not go through HomieDNS.
+- One VPN at a time: HomieDNS cannot run beside a traffic VPN app. It waits while one is on, and resumes within a few seconds once it is off (within 30 s for a VPN that leaves HomieDNS out of its routes). After a reboot it starts 10 s late, so a VPN app that connects at boot comes first; one that takes longer to connect can still lose the VPN to HomieDNS.
+- Android does not tell which app another VPN belongs to. HomieDNS names Tailscale (installed, and the VPN has an address in Tailscale's `fd7a:115c:a1e0::/48`) and says "Another app" otherwise.- An app that resolves names itself, over its own DNS-over-HTTPS, does not ask the system's DNS: its lookups do not go through HomieDNS.
 
 ## Build
 
