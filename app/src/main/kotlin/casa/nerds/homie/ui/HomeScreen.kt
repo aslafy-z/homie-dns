@@ -38,6 +38,7 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import casa.nerds.homie.R
 import casa.nerds.homie.config.Planner
+import casa.nerds.homie.update.UpdateState
 import casa.nerds.homie.vpn.State
 
 @Composable
@@ -135,12 +136,22 @@ fun HomeScreen(
         },
         trailingContent = { Chevron() },
       )
+      // Only while an update waits for a press: install it, from the home screen.
+      (model.update as? UpdateState.Ready)?.let { ready ->
+        ListItem(
+          selected = false,
+          onClick = model::updateAction,
+          modifier = Modifier.onTap(model::updateAction),
+          headlineContent = { Text("Update ready", color = Palette.accent) },
+          supportingContent = { Text("Version ${ready.release.versionName} · press to install", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        )
+      }
       ListItem(
         selected = false,
         onClick = onAdvanced,
         modifier = Modifier.focusRequester(advanced).onTap(onAdvanced),
         headlineContent = { Text("Advanced") },
-        supportingContent = { Text("A DNS per network, what this network offers", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        supportingContent = { Text("A DNS per network, updates, network details", maxLines = 1, overflow = TextOverflow.Ellipsis) },
         trailingContent = { Chevron() },
       )
     }

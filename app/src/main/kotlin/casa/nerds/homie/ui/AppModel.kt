@@ -19,6 +19,9 @@ import casa.nerds.homie.config.Config
 import casa.nerds.homie.config.ConfigStore
 import casa.nerds.homie.net.NetworkWatcher
 import casa.nerds.homie.net.Underlying
+import casa.nerds.homie.update.UpdateJob
+import casa.nerds.homie.update.UpdateState
+import casa.nerds.homie.update.Updater
 import casa.nerds.homie.vpn.DnsVpnService
 import casa.nerds.homie.vpn.State
 import casa.nerds.homie.vpn.Status
@@ -47,6 +50,20 @@ class AppModel(private val app: Context) {
   val device: String = if (app.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) "TV" else "device"
 
   private val main = Handler(Looper.getMainLooper())
+
+  /** Finds, downloads and installs newer releases; see [Updater]. */
+  val updater = Updater.get(app)
+
+  var update by mutableStateOf(updater.state)
+    private set
+
+  var updateError by mutableStateOf(updater.error)
+    private set
+
+  var automaticUpdates by mutableStateOf(updater.automatic)
+    private set
+
+  private var stopListening: (() -> Unit)? = null
   private val watcher = NetworkWatcher(app, main) { network = it }
   private var service: Messenger? = null
   private var bound = false
@@ -86,11 +103,25 @@ class AppModel(private val app: Context) {
 
   fun attach() {
     config = ConfigStore.read(app)
+    updater.visible = true
+    stopListening =
+      updater.listen {
+        main.post {
+          update = updater.state
+          updateError = updater.error
+          automaticUpdates = updater.automatic
+        }
+      }
+    if (updater.available && updater.automatic) UpdateJob.schedule(app)
+    updater.autoLater()
     watcher.start()
     bind()
   }
 
   fun detach() {
+    updater.visible = false
+    stopListening?.invoke()
+    stopListening = null
     service?.let { send(it, DnsVpnService.MSG_UNREGISTER) }
     unbind()
     watcher.stop()
@@ -147,6 +178,20 @@ class AppModel(private val app: Context) {
     ConfigStore.write(app, c)
     if (status.state != State.OFF) app.startService(DnsVpnService.intent(app, DnsVpnService.ACTION_RELOAD))
   }
+
+  fun switchAutomaticUpdates(on: Boolean) {
+    updater.automatic = on
+    if (on) updater.autoLater()
+  }
+
+  /** The step the update row offers now: install what is ready, download what was found, else check. */
+  fun updateAction() =
+    when (update) {
+      is UpdateState.Ready -> updater.installLater()
+      is UpdateState.Available -> updater.downloadLater()
+      is UpdateState.Idle -> updater.checkLater()
+      else -> Unit
+    }
 
   /** Call once the system's VPN consent is granted. */
   fun turnOn() {

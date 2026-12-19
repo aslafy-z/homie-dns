@@ -9,6 +9,8 @@ android {
     version = release(37) { minorApiLevel = 2 }
   }
   defaultConfig {
+    // The GitHub repository whose releases the updater follows.
+    buildConfigField("String", "REPO", "\"aslafy-z/homie-dns\"")
     applicationId = "casa.nerds.homie"
     minSdk = 26
     targetSdk = 37
@@ -17,10 +19,17 @@ android {
     versionName = providers.environmentVariable("HOMIE_VERSION_NAME").orNull ?: "dev"
   }
 
-  // The release key comes from the environment (CI secrets). Without it the release build is
-  // signed with the local debug key, so it still installs for a quick check.
+  // The release key comes from the environment (CI secrets). Without it every build, local or CI,
+  // is signed with the repository's debug key (public password), so each one installs over the
+  // last and the in-app updater can replace it.
   val keystore = providers.environmentVariable("HOMIE_KEYSTORE").orNull
   signingConfigs {
+    getByName("debug") {
+      storeFile = rootProject.file("dev/debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
     if (keystore != null) {
       create("release") {
         storeFile = file(keystore)
@@ -79,4 +88,6 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
 
   testImplementation(libs.junit)
+  // Android's org.json, for the JVM tests of the update manifest.
+  testImplementation(libs.json)
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ListItem
+import androidx.tv.material3.Switch
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import casa.nerds.homie.config.MatchKind
@@ -51,6 +52,36 @@ fun AdvancedScreen(model: AppModel, onNetworks: () -> Unit, onWifiNames: () -> U
           headlineContent = { Text("Recognize Wi-Fi by name") },
           supportingContent = { Text("Needs the Location permission; without it, networks are told apart by their router", maxLines = 2, overflow = TextOverflow.Ellipsis) },
           trailingContent = { Chevron() },
+        )
+      }
+      val u = model.updater
+      ListItem(
+        selected = false,
+        onClick = model::updateAction,
+        modifier = Modifier.onTap(model::updateAction),
+        headlineContent = { Text("Updates") },
+        supportingContent = {
+          Column {
+            Text(Labels.update(model.update, u.available, u.installedName, u.lastCheck, System.currentTimeMillis()), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            model.updateError?.let { Text(it, color = Palette.error, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+          }
+        },
+      )
+      if (u.available) {
+        val toggle = { model.switchAutomaticUpdates(!model.automaticUpdates) }
+        ListItem(
+          selected = false,
+          onClick = toggle,
+          modifier = Modifier.onTap(toggle),
+          headlineContent = { Text("Automatic updates") },
+          supportingContent = {
+            Text(
+              if (model.automaticUpdates) "On: checked daily, installed on its own when Android allows it" else "Off: only when you press Updates",
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          },
+          trailingContent = { Switch(checked = model.automaticUpdates, onCheckedChange = null) },
         )
       }
       DetectedCard(model)

@@ -1,12 +1,11 @@
-# Unit tests, the debug APK and the release build (R8) on every pull request and push to main.
-# Needs no secret: without the release key the release APK is signed with a throwaway debug key.
-# The debug APK is kept as an artifact, to install on a TV or an emulator without building.
+# Unit tests, the debug APK and the release build (R8) on every pull request. Needs no secret:
+# both are signed with the repository's debug key and kept as artifacts; the release APK
+# installs over an edge build.
 name: CI
 
+# Pushes to main are built and published by release.yml.
 on:
   pull_request:
-  push:
-    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -37,7 +36,9 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: homie-dns-debug-${{ github.sha }}
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: homie-dns-pr-${{ github.event.pull_request.number }}
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
