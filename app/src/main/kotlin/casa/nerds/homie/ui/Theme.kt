@@ -1,5 +1,8 @@
 package casa.nerds.homie.ui
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.ExperimentalFoundationApi
 import android.provider.Settings
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.snap
@@ -138,9 +141,14 @@ private val colors =
     error = Palette.error,
   )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomieTheme(content: @Composable () -> Unit) {
   val context = LocalContext.current
   val animated = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
-  CompositionLocalProvider(LocalMotion provides animated) { MaterialTheme(colorScheme = colors, content = content) }
+  // Lists move only when the focus would leave them, then show the next row's start.
+  val keepInView = with(LocalDensity.current) { remember { KeepInView(peek = 32.dp.toPx()) } }
+  CompositionLocalProvider(LocalMotion provides animated, LocalBringIntoViewSpec provides keepInView) {
+    MaterialTheme(colorScheme = colors, content = content)
+  }
 }
