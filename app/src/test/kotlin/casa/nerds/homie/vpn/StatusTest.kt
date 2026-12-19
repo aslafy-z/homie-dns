@@ -67,6 +67,18 @@ class StatusTest {
     assertEquals("Wi-Fi home", back.scope)
     assertEquals(12 to 1, back.queries to back.failures)
     assertEquals(12 to 1, back.queriesSinceClear to back.failuresSinceClear)
+    assertEquals(0L to 0L, back.allQueries to back.allFailures)
+  }
+
+  @Test
+  fun `the all-time totals cross, larger than an Int holds`() {
+    val s = Status(State.ON, queries = 216, failures = 189, queriesSinceClear = 24, failuresSinceClear = 1, allQueries = 5_000_000_000, allFailures = 3_000_000_000)
+    val back = Status.decode(s.encode())
+    assertEquals(s, back)
+    assertEquals(5_000_000_000 to 3_000_000_000, back.allQueries to back.allFailures)
+    // A first row that stops after the counts since Clear has no all-time totals.
+    val short = s.encode().lines().first().split('\t').take(9).joinToString("\t")
+    assertEquals(s.copy(allQueries = 0, allFailures = 0), Status.decode(short))
   }
 
   @Test

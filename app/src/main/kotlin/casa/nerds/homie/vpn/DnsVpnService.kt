@@ -35,12 +35,15 @@ import casa.nerds.homie.dns.Block
 import casa.nerds.homie.dns.Forwarder
 import casa.nerds.homie.dns.IpPacket
 import casa.nerds.homie.dns.QueryLog
+import casa.nerds.homie.dns.Totals
+import casa.nerds.homie.dns.TotalsFile
 import casa.nerds.homie.dns.Refusal
 import casa.nerds.homie.dns.Upstream
 import casa.nerds.homie.net.AndroidNet
 import casa.nerds.homie.net.NetworkWatcher
 import casa.nerds.homie.net.Underlying
 import casa.nerds.homie.ui.MainActivity
+import java.io.File
 import java.io.FileDescriptor
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -75,6 +78,10 @@ class DnsVpnService : VpnService() {
   private var local = false
   private var noticed = ""
 
+  private val totals by lazy { totals(this) }
+  private var saved = Totals()
+  private val savePending = AtomicBoolean(false)
+
   private val clients = mutableListOf<Messenger>()
   private val pushPending = AtomicBoolean(false)
   private val incoming =
@@ -91,6 +98,12 @@ class DnsVpnService : VpnService() {
         true
       }
     )
+
+  override fun onCreate() {
+    super.onCreate()
+    saved = totals.read()
+    log.restore(saved)
+  }
 
   override fun onBind(intent: Intent?): IBinder? =
     if (intent?.action == ACTION_BIND) incoming.binder else super.onBind(intent)
@@ -217,6 +230,7 @@ class DnsVpnService : VpnService() {
             } catch (_: ErrnoException) {}
           }
           schedulePush()
+          scheduleSave()
         }
       } catch (e: ErrnoException) {
         if (e.errno == OsConstants.EINTR || e.errno == OsConstants.EAGAIN) continue
@@ -246,6 +260,7 @@ class DnsVpnService : VpnService() {
     message = ""
     label = ""
     scope = ""
+    save()
     log.reset()
     push()
     if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
@@ -271,7 +286,7 @@ class DnsVpnService : VpnService() {
 
   private fun notice() = Status(state, message, block = block()).notice
 
-  private fun status() = Status(state, message, label, log.total, log.failed, log.recent(), scope, block(), log.totalSinceClear, log.failedSinceClear)
+  private fun status() = Status(state, message, label, log.total, log.failed, log.recent(), scope, block(), log.totalSinceClear, log.failedSinceClear, log.allTime.queries, log.allTime.failed)
 
   private fun schedulePush() {
     if (pushPending.compareAndSet(false, true)) {
@@ -281,6 +296,21 @@ class DnsVpnService : VpnService() {
         push()
       }, PUSH_DELAY_MS)
     }
+  }
+
+  /** While queries flow, the all-time totals are written at most every [SAVE_DELAY_MS]. */
+  private fun scheduleSave() {
+    if (savePending.compareAndSet(false, true)) {
+      main.postDelayed({
+        savePending.set(false)
+        save()
+      }, SAVE_DELAY_MS)
+    }
+  }
+
+  private fun save() {
+    val now = log.allTime
+    if (now != saved && totals.write(now)) saved = now
   }
 
   private fun push() {
@@ -337,6 +367,7 @@ class DnsVpnService : VpnService() {
     private const val CHANNEL = "status"
     private const val NOTIFICATION_ID = 1
     private const val PUSH_DELAY_MS = 500L
+    private const val SAVE_DELAY_MS = 10_000L
 
     /** Large enough for any DNS answer over UDP; only DNS ever enters the tunnel. */
     private const val MTU = 16384
@@ -346,6 +377,9 @@ class DnsVpnService : VpnService() {
     const val DNS4 = "10.111.222.1"
     private const val TUN6 = "fd00:c0c4:d25::2"
     const val DNS6 = "fd00:c0c4:d25::1"
+
+    /** Where the VPN process keeps the all-time totals; the screen reads them there when it opens. */
+    fun totals(context: Context) = TotalsFile(File(context.filesDir, "stats.txt"))
 
     fun intent(context: Context, action: String) = Intent(context, DnsVpnService::class.java).setAction(action)
   }

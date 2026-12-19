@@ -29,6 +29,7 @@ import casa.nerds.homie.config.Config
 import casa.nerds.homie.config.ConfigStore
 import casa.nerds.homie.config.Halt
 import casa.nerds.homie.config.Planner
+import casa.nerds.homie.dns.Totals
 import casa.nerds.homie.net.NetworkWatcher
 import casa.nerds.homie.net.Underlying
 import casa.nerds.homie.update.UpdateJob
@@ -44,6 +45,10 @@ class AppModel(private val app: Context) {
     private set
 
   var status by mutableStateOf(Status())
+    private set
+
+  /** The queries since the app was installed and those that failed: what the VPN process last told, or what it had saved when this screen opened. */
+  var allTime by mutableStateOf(DnsVpnService.totals(app).read())
     private set
 
   var network by mutableStateOf<Underlying?>(null)
@@ -111,6 +116,7 @@ class AppModel(private val app: Context) {
           // The VPN process may have turned itself off (revoked consent): read what it saved.
           if (next.state != status.state) config = ConfigStore.read(app)
           status = next
+          allTime = Totals(next.allQueries, next.allFailures)
         }
         true
       }

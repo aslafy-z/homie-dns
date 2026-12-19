@@ -15,7 +15,10 @@ data class QueryEntry(
   val id: Long = 0,
 )
 
-/** The last [capacity] queries in memory, newest first, and two pairs of running totals. Nothing is written to disk. */
+/**
+ * The last [capacity] queries in memory, newest first, and three pairs of running totals. Nothing
+ * here is written to disk; [allTime] is the pair the VPN process saves, as two numbers.
+ */
 class QueryLog(private val capacity: Int = 100) {
   private val entries = ArrayDeque<QueryEntry>()
 
@@ -31,6 +34,11 @@ class QueryLog(private val capacity: Int = 100) {
     private set
 
   var failedSinceClear = 0
+    private set
+
+  /** The same two since the app was installed: what [restore] gave plus this run's. Neither [clear] nor [reset] changes them. */
+  var allTime = Totals()
+    @Synchronized get
     private set
 
   private var last = 0L
@@ -56,8 +64,15 @@ class QueryLog(private val capacity: Int = 100) {
       failed++
       failedSinceClear++
     }
+    allTime = Totals(allTime.queries + 1, allTime.failed + if (e.ok) 0 else 1)
     refusals.addLast(refused)
     while (refusals.size > Refusal.WINDOW) refusals.removeFirst()
+  }
+
+  /** Takes up the totals a former run saved. Called before the first query. */
+  @Synchronized
+  fun restore(saved: Totals) {
+    allTime = saved
   }
 
   /** Starts the verdict on refusals over: the choice, the network or a permission changed. */
@@ -76,7 +91,7 @@ class QueryLog(private val capacity: Int = 100) {
     failedSinceClear = 0
   }
 
-  /** HomieDNS is turned off: nothing of the session stays, its counts included. */
+  /** HomieDNS is turned off: nothing of the session stays, its counts included. [allTime] goes on. */
   @Synchronized
   fun reset() {
     clear()

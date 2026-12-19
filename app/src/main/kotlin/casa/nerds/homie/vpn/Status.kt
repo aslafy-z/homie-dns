@@ -39,10 +39,13 @@ data class Status(
   /** The queries since the recent list was last cleared, and those of them that failed. */
   val queriesSinceClear: Int = queries,
   val failuresSinceClear: Int = failures,
+  /** The queries since the app was installed, and those of them that failed. */
+  val allQueries: Long = 0,
+  val allFailures: Long = 0,
 ) {
   fun encode(): String =
     buildString {
-      row(state.name, message, upstream, queries.toString(), failures.toString(), scope, block.name, queriesSinceClear.toString(), failuresSinceClear.toString())
+      row(state.name, message, upstream, queries.toString(), failures.toString(), scope, block.name, queriesSinceClear.toString(), failuresSinceClear.toString(), allQueries.toString(), allFailures.toString())
       for (e in recent) row(e.atMillis.toString(), e.name, e.type, e.outcome, if (e.ok) "1" else "0", e.millis.toString(), e.answers.joinToString(SEP), e.id.toString())
     }
 
@@ -68,7 +71,7 @@ data class Status(
 
     fun decode(text: String): Status {
       val rows = text.lines().filter { it.isNotEmpty() }.map { it.split('\t') }
-      // The first row: seven cells, then the counts since Clear. Without them they are the session's.
+      // The first row: seven cells, then the counts since Clear (the session's when missing) and the all-time ones.
       val head = rows.firstOrNull()?.takeIf { it.size >= 7 } ?: return Status()
       val queries = head[3].toIntOrNull() ?: 0
       val failures = head[4].toIntOrNull() ?: 0
@@ -86,6 +89,8 @@ data class Status(
         block = Block.entries.firstOrNull { it.name == head[6] } ?: Block.NONE,
         queriesSinceClear = head.getOrNull(7)?.toIntOrNull() ?: queries,
         failuresSinceClear = head.getOrNull(8)?.toIntOrNull() ?: failures,
+        allQueries = head.getOrNull(9)?.toLongOrNull() ?: 0,
+        allFailures = head.getOrNull(10)?.toLongOrNull() ?: 0,
       )
     }
   }
