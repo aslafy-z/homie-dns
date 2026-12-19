@@ -47,12 +47,15 @@ private class Option(
 /**
  * The DNS choices. [scope] names whose choice this edits, before anything changes: a saved network,
  * or the common choice ("Every network", "Other networks"). Picking edits that entry and never
- * creates one; Back leaves it as it was. The radio marks the saved choice, wherever the focus is.
+ * creates one, except while [adding] a network, which picking saves with its choice. Back leaves
+ * everything as it was. The radio marks the saved choice, wherever the focus is; while adding, the
+ * default choice the network starts from.
  */
 @Composable
 fun PickerScreen(
   choice: Choice,
   scope: String,
+  adding: Boolean = false,
   dns: List<InetAddress>,
   slot: FocusSlot,
   onBack: () -> Unit,
@@ -109,7 +112,7 @@ fun PickerScreen(
     if (layout.wide) {
       Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(290.dp).fillMaxHeight().padding(start = 9.dp, top = 22.dp, end = 24.dp)) {
-          Scope(scope, choice)
+          Scope(scope, choice, adding)
           Spacer(Modifier.height(30.dp))
           for (line in options.first { it.key == focused }.help) {
             Text(line, style = type.caption, color = Palette.secondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -125,7 +128,7 @@ fun PickerScreen(
       }
     } else {
       Column(verticalArrangement = Arrangement.spacedBy(8.5.dp)) {
-        Scope(scope, choice)
+        Scope(scope, choice, adding)
         SectionLabel("From this network")
         Rows(network)
         SectionLabel("Public resolvers")
@@ -137,15 +140,15 @@ fun PickerScreen(
   }
 }
 
-/** Whose choice is edited, and what it is now. */
+/** Whose choice is edited, and what it is now; for a network being added, the default it starts from. */
 @Composable
-private fun Scope(scope: String, choice: Choice) {
+private fun Scope(scope: String, choice: Choice, adding: Boolean) {
   val type = LocalLayout.current.type
   Column {
-    Text("Editing", style = type.label, color = Palette.mintLight)
+    Text(if (adding) "Adding" else "Editing", style = type.label, color = Palette.mintLight)
     Text(scope, style = type.title, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
     Box(Modifier.padding(vertical = 16.dp).fillMaxWidth().height(1.dp).background(Palette.line))
-    Text("Saved choice", style = type.caption, color = Palette.secondary)
+    Text(if (adding) "Default choice" else "Saved choice", style = type.caption, color = Palette.secondary)
     Text(Labels.choice(choice), style = type.heading, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
   }
 }

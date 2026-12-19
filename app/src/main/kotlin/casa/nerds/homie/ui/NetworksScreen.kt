@@ -169,10 +169,11 @@ private fun glyphOf(rule: NetworkRule): Glyph =
 
 /**
  * The network the device is on, with its own DNS or the way to give it one; the other saved
- * networks; then the default choice every other network uses.
+ * networks and the way to add one the device is not on; then the default choice every other
+ * network uses.
  */
 @Composable
-fun NetworksScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onOpen: (Int) -> Unit, onOther: () -> Unit) {
+fun NetworksScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onOpen: (Int) -> Unit, onAdd: () -> Unit, onOther: () -> Unit) {
   val layout = LocalLayout.current
   val type = layout.type
   val config = model.config
@@ -181,7 +182,7 @@ fun NetworksScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onOpen:
   val name = model.network?.name
   // The network the device is on, when it is not saved yet and can be recognized.
   val canAdd = here == null && info?.key() != null && name != null
-  val keys = config.rules.indices.map { "rule:$it" } + listOfNotNull("add".takeIf { canAdd }, "other")
+  val keys = config.rules.indices.map { "rule:$it" } + listOfNotNull("add".takeIf { canAdd }, "new", "other")
   val first =
     when {
       here != null -> "rule:${config.rules.indexOf(here)}"
@@ -212,11 +213,9 @@ fun NetworksScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onOpen:
           )
         else -> Text(if (info == null) "No network connection." else "This network has no name or router to recognize it by.", style = type.text, color = Palette.secondary, modifier = Modifier.padding(start = 3.dp, bottom = 6.dp))
       }
-      val others = config.rules.withIndex().filter { it.value != here }
-      if (others.isNotEmpty()) {
-        SectionLabel("Saved networks")
-        for ((i, rule) in others) Saved(i, rule)
-      }
+      SectionLabel("Saved networks")
+      for ((i, rule) in config.rules.withIndex()) if (rule != here) Saved(i, rule)
+      ActionRow("Add a network", onAdd, Modifier.slot(slot, "new", start == "new"), detail = "By its Wi-Fi name or its router's address", glyph = Glyph.ADD, trail = Trail.MORE)
       SectionLabel("Default choice")
       ActionRow(
         if (config.rules.isEmpty()) "Every network" else "Other networks",
@@ -230,9 +229,12 @@ fun NetworksScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onOpen:
   }
 }
 
-/** One saved network: change its DNS, or forget it. Forgetting removes the DNS entry only, not the Wi-Fi network. */
+/**
+ * One saved network: change its DNS, or forget it. Forgetting removes the DNS entry only, not the
+ * Wi-Fi network. [found] says it was already saved when the user went to add it.
+ */
 @Composable
-fun NetworkScreen(model: AppModel, index: Int, slot: FocusSlot, onBack: () -> Unit, onPicker: () -> Unit, onForget: () -> Unit) {
+fun NetworkScreen(model: AppModel, index: Int, slot: FocusSlot, onBack: () -> Unit, onPicker: () -> Unit, onForget: () -> Unit, found: Boolean = false) {
   val rule = model.config.rules.getOrNull(index) ?: return
   val layout = LocalLayout.current
   val start = remember { slot.start("dns", listOf("dns", "forget")) }
@@ -242,10 +244,38 @@ fun NetworkScreen(model: AppModel, index: Int, slot: FocusSlot, onBack: () -> Un
       MatchKind.ROUTER -> "Recognized by its router's address."
       MatchKind.ETHERNET -> "Any wired network."
     }
-  Page(rule.label, onBack, how) {
+  Page(rule.label, onBack, if (found) "Already saved. $how" else how) {
     Column(Modifier.padding(horizontal = if (layout.wide) 9.dp else 0.dp, vertical = if (layout.wide) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(11.5.dp)) {
       ActionRow("DNS server", onPicker, Modifier.slot(slot, "dns", start == "dns"), detail = Labels.choice(rule.choice), glyph = Glyph.DNS, trail = Trail.MORE)
       ActionRow("Forget this network", onForget, Modifier.slot(slot, "forget", start == "forget"), detail = "Use the default DNS choice instead.", glyph = Glyph.TRASH, danger = true)
+    }
+  }
+}
+
+/** How to recognize a network to add: by Wi-Fi name, by its router's address, or as Ethernet when no wired rule exists. */
+@Composable
+fun AddNetworkScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onKind: (MatchKind) -> Unit) {
+  val layout = LocalLayout.current
+  val wired = model.config.indexOf(MatchKind.ETHERNET, "") < 0
+  val kinds = listOfNotNull(MatchKind.WIFI, MatchKind.ROUTER, MatchKind.ETHERNET.takeIf { wired })
+  val start = remember { slot.start(MatchKind.WIFI, kinds) }
+  // Android hides Wi-Fi names unless the app may use the location and names are on.
+  val names = model.config.wifiNames && model.locationAllowed
+  Page("Add a network", onBack, "Choose how to recognize it.") {
+    Column(Modifier.padding(horizontal = if (layout.wide) 9.dp else 0.dp, vertical = if (layout.wide) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(11.5.dp)) {
+      ActionRow(
+        "Wi-Fi name",
+        { onKind(MatchKind.WIFI) },
+        Modifier.slot(slot, MatchKind.WIFI, start == MatchKind.WIFI),
+        detail = if (names) "Any Wi-Fi network with this name" else "Works once Recognize Wi-Fi by name is on, under Advanced",
+        detailColor = if (names) Palette.secondary else Palette.warning,
+        glyph = Glyph.WIFI,
+        trail = Trail.MORE,
+      )
+      ActionRow("Router address", { onKind(MatchKind.ROUTER) }, Modifier.slot(slot, MatchKind.ROUTER, start == MatchKind.ROUTER), detail = "Any network whose router has this IPv4 address", glyph = Glyph.NETWORK, trail = Trail.MORE)
+      if (wired) {
+        ActionRow("Ethernet", { onKind(MatchKind.ETHERNET) }, Modifier.slot(slot, MatchKind.ETHERNET, start == MatchKind.ETHERNET), detail = "Any wired network", glyph = Glyph.ETHERNET, trail = Trail.MORE)
+      }
     }
   }
 }

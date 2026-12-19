@@ -50,15 +50,26 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import casa.nerds.homie.config.Addresses
+import casa.nerds.homie.config.MatchKind
+import casa.nerds.homie.config.NetworkRule
 import casa.nerds.homie.config.OctetEditor
 
 /**
  * An IPv4 address with the remote only: four numbers changed with Up and Down (a held key goes
  * faster) or typed with the digit keys, for the remotes that have them. Keyboard opens the text
- * field instead, the way to an IPv6 address.
+ * field instead, the way to an IPv6 address. [action] and [okHint] name what OK does with it.
  */
 @Composable
-fun IpEntryScreen(initial: String, onBack: () -> Unit, onSave: (String) -> Unit, onKeyboard: () -> Unit) {
+fun IpEntryScreen(
+  initial: String,
+  onBack: () -> Unit,
+  onSave: (String) -> Unit,
+  onKeyboard: () -> Unit,
+  title: String = "IP address",
+  help: String = "Enter the address of your DNS server.",
+  action: String = "Save",
+  okHint: String = "Save this address",
+) {
   val layout = LocalLayout.current
   val type = layout.type
   var editor by remember { mutableStateOf(OctetEditor.of(initial)) }
@@ -70,11 +81,11 @@ fun IpEntryScreen(initial: String, onBack: () -> Unit, onSave: (String) -> Unit,
 
   @Composable
   fun Buttons() {
-    PillButton("Save", { onSave(editor.text) }, primary = touch)
+    PillButton(action, { onSave(editor.text) }, primary = touch)
     PillButton("Keyboard", onKeyboard)
   }
 
-  Page("IP address", onBack, "Enter the address of your DNS server.") {
+  Page(title, onBack, help) {
     Spacer(Modifier.height(if (layout.wide) 22.dp else 0.dp))
     Row(Modifier.padding(start = if (layout.wide) 12.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
       for (i in 0..3) {
@@ -138,7 +149,7 @@ fun IpEntryScreen(initial: String, onBack: () -> Unit, onSave: (String) -> Unit,
         }
         Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
           Hint("0 - 9", "Type on the remote")
-          Hint("OK", "Save this address")
+          Hint("OK", okHint)
         }
       }
     } else {
@@ -146,7 +157,7 @@ fun IpEntryScreen(initial: String, onBack: () -> Unit, onSave: (String) -> Unit,
         Hint("↑  ↓", "Change the number")
         Hint("←  →", "Move between numbers")
         Hint("0 - 9", "Type on the remote")
-        Hint("OK", "Save this address")
+        Hint("OK", okHint)
       }
     }
   }
@@ -165,40 +176,62 @@ private fun Hint(keys: String, what: String) {
   }
 }
 
-/** Free text with the on-screen keyboard: an IPv6 address, a DNS-over-TLS host or a DNS-over-HTTPS URL. */
+/** What a text field asks for: its title, the line under it, and [problem], what is wrong with a trimmed value or null. */
+class Ask(val title: String, val help: String, val keyboard: KeyboardType, val problem: (String) -> String?) {
+  companion object {
+    fun of(kind: TextKind): Ask =
+      when (kind) {
+        TextKind.IP -> Ask("IP address", "Enter an IPv4 or IPv6 address.", KeyboardType.Ascii) { if (Addresses.isIp(it)) null else "Enter an IPv4 or IPv6 address, like 192.168.1.2 or 2001:db8::53." }
+        TextKind.TLS -> Ask("DNS-over-TLS server", "Enter the hostname only. DNS-over-TLS uses port 853.", KeyboardType.Ascii) { if (Addresses.isHostname(it)) null else "Enter the hostname only, like dns.example.com." }
+        TextKind.HTTPS -> Ask("DNS-over-HTTPS address", "Enter the full HTTPS URL of your DNS resolver.", KeyboardType.Uri) { if (Addresses.isHttpsUrl(it)) null else "Enter the full URL, starting with https://." }
+      }
+
+    /** The value that recognizes a network to add. */
+    fun of(kind: MatchKind): Ask =
+      when (kind) {
+        MatchKind.ROUTER ->
+          Ask("Router address", "Enter the IPv4 address of the network's router.", KeyboardType.Ascii) { if (NetworkRule.valueOf(kind, it) != null) null else "Enter an IPv4 address, like 192.168.1.1." }
+        else ->
+          Ask("Wi-Fi name", "Enter the name of the Wi-Fi network, as it is written.", KeyboardType.Text) {
+            when {
+              it.isEmpty() -> "Enter the name of the Wi-Fi network."
+              NetworkRule.valueOf(MatchKind.WIFI, it) == null -> "A Wi-Fi name has 32 characters at most."
+              else -> null
+            }
+          }
+      }
+  }
+}
+
+/**
+ * Free text with the on-screen keyboard: an IPv6 address, a DNS-over-TLS host, a DNS-over-HTTPS
+ * URL, or a network's Wi-Fi name or router. [selectAll] selects [initial], so typing replaces it;
+ * [action] names the button that takes the value.
+ */
 @Composable
-fun TextEntryScreen(kind: TextKind, initial: String, onBack: () -> Unit, onSave: (String) -> Unit, onCancel: () -> Unit) {
+fun TextEntryScreen(
+  ask: Ask,
+  initial: String,
+  onBack: () -> Unit,
+  onSave: (String) -> Unit,
+  onCancel: () -> Unit,
+  selectAll: Boolean = false,
+  action: String = "Save",
+) {
   val layout = LocalLayout.current
   val type = layout.type
-  val state = rememberTextFieldState(initial, TextRange(initial.length))
+  val state = rememberTextFieldState(initial, if (selectAll) TextRange(0, initial.length) else TextRange(initial.length))
   var error by remember { mutableStateOf("") }
   val field = remember { FocusRequester() }
   LaunchedEffect(Unit) { field.requestFocus() }
-  val title =
-    when (kind) {
-      TextKind.IP -> "IP address"
-      TextKind.TLS -> "DNS-over-TLS server"
-      TextKind.HTTPS -> "DNS-over-HTTPS address"
-    }
-  val help =
-    when (kind) {
-      TextKind.IP -> "Enter an IPv4 or IPv6 address."
-      TextKind.TLS -> "Enter the hostname only. DNS-over-TLS uses port 853."
-      TextKind.HTTPS -> "Enter the full HTTPS URL of your DNS resolver."
-    }
   // What is typed stays in the field when it is refused; the message says what is expected.
   fun save() {
     val v = state.text.toString().trim()
-    error =
-      when (kind) {
-        TextKind.IP -> if (Addresses.isIp(v)) "" else "Enter an IPv4 or IPv6 address, like 192.168.1.2 or 2001:db8::53."
-        TextKind.TLS -> if (Addresses.isHostname(v)) "" else "Enter the hostname only, like dns.example.com."
-        TextKind.HTTPS -> if (Addresses.isHttpsUrl(v)) "" else "Enter the full URL, starting with https://."
-      }
+    error = ask.problem(v).orEmpty()
     if (error.isEmpty()) onSave(v)
   }
 
-  Page(title, onBack, help) {
+  Page(ask.title, onBack, ask.help) {
     Column(Modifier.padding(start = if (layout.wide) 12.dp else 0.dp, end = if (layout.wide) 12.dp else 0.dp, top = if (layout.wide) 28.dp else 0.dp)) {
       var focused by remember { mutableStateOf(false) }
       val focus by animateFloatAsState(if (focused) 1f else 0f, motion(Motion.FOCUS), label = "focus")
@@ -209,7 +242,7 @@ fun TextEntryScreen(kind: TextKind, initial: String, onBack: () -> Unit, onSave:
         lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = type.field.copy(color = Palette.text),
         cursorBrush = SolidColor(Palette.mintLight),
-        keyboardOptions = KeyboardOptions(keyboardType = if (kind == TextKind.HTTPS) KeyboardType.Uri else KeyboardType.Ascii, imeAction = ImeAction.Done, autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(keyboardType = ask.keyboard, imeAction = ImeAction.Done, autoCorrectEnabled = false),
         onKeyboardAction = { save() },
         modifier =
           Modifier.fillMaxWidth()
@@ -226,12 +259,12 @@ fun TextEntryScreen(kind: TextKind, initial: String, onBack: () -> Unit, onSave:
       Text(error, style = type.caption, color = if (error.isEmpty()) Color.Transparent else Palette.error, modifier = Modifier.padding(top = 16.dp, bottom = 22.dp, start = 2.dp))
       if (layout.wide) {
         Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-          PillButton("Save", { save() })
+          PillButton(action, { save() })
           PillButton("Cancel", onCancel)
         }
       } else {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-          PillButton("Save", { save() }, Modifier.fillMaxWidth(), primary = true)
+          PillButton(action, { save() }, Modifier.fillMaxWidth(), primary = true)
           PillButton("Cancel", onCancel, Modifier.fillMaxWidth())
         }
       }

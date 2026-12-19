@@ -18,6 +18,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
+import casa.nerds.homie.config.MatchKind
 import casa.nerds.homie.config.Mode
 import casa.nerds.homie.config.Planner
 import casa.nerds.homie.dns.Block
@@ -33,6 +34,9 @@ sealed interface Target {
 
   /** A saved network, by its place in the list. */
   data class Saved(val index: Int) : Target
+
+  /** A network being added, saved only once its choice is picked. */
+  data class New(val kind: MatchKind, val value: String) : Target
 }
 
 sealed interface Screen {
@@ -50,7 +54,14 @@ sealed interface Screen {
 
   data object Networks : Screen
 
-  data class Network(val index: Int) : Screen
+  /** A saved network; [found] when it was opened in place of adding it again. */
+  data class Network(val index: Int, val found: Boolean = false) : Screen
+
+  /** How to recognize a network to add: by Wi-Fi name, router address, or as Ethernet. */
+  data object AddNetwork : Screen
+
+  /** The Wi-Fi name or router address of a network to add, from [initial]; [keyboard] types it as text. */
+  data class RuleEntry(val kind: MatchKind, val initial: String, val keyboard: Boolean) : Screen
 
   data object Recent : Screen
 
@@ -74,9 +85,31 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAp
   fun pop() {
     stack = stack.dropLast(1)
   }
-  /** After a choice is saved: back to the screen the picker was opened from. */
+  /**
+   * After a choice is saved: back to the screen the picker was opened from, or for a network
+   * just added, back to the list with the focus on it.
+   */
   fun saved() {
-    stack = stack.takeWhile { it.screen !is Screen.Picker }
+    val add = stack.indexOfFirst { it.screen is Screen.AddNetwork }
+    if (add < 0) {
+      stack = stack.takeWhile { it.screen !is Screen.Picker }
+      return
+    }
+    val new = (stack.last { it.screen is Screen.Picker }.screen as Screen.Picker).target as? Target.New
+    stack = stack.take(add)
+    if (new != null) stack.last().focus.key = "rule:${model.config.indexOf(new.kind, new.value)}"
+  }
+
+  /** The value of a network to add is typed: its choice next, or the network already saved. */
+  fun entered(kind: MatchKind, value: String) {
+    val found = model.config.indexOf(kind, value)
+    if (found >= 0) {
+      stack = stack.take(stack.indexOfFirst { it.screen is Screen.AddNetwork }) + Entry(Screen.Network(found, found = true))
+      return
+    }
+    // Back from the picker finds the value as it was typed.
+    val top = stack.last().screen as Screen.RuleEntry
+    stack = stack.dropLast(1) + Entry(top.copy(initial = value)) + Entry(Screen.Picker(Target.New(kind, value)))
   }
   BackHandler(enabled = stack.size > 1) { pop() }
   val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
@@ -124,6 +157,7 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAp
                 PickerScreen(
                   choice = c,
                   scope = model.scopeOf(s.target),
+                  adding = s.target is Target.New,
                   dns = model.network?.dns.orEmpty(),
                   slot = top.focus,
                   onBack = ::pop,
@@ -168,7 +202,7 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAp
               is Screen.TextEntry -> {
                 val c = model.choiceOf(s.target)
                 TextEntryScreen(
-                  kind = s.kind,
+                  ask = Ask.of(s.kind),
                   initial =
                     when (s.kind) {
                       TextKind.IP -> c.customIp.ifEmpty { firstV4 }
@@ -190,11 +224,54 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAp
                   onCancel = ::pop,
                 )
               }
-              Screen.Networks -> NetworksScreen(model, top.focus, ::pop, onOpen = { push(Screen.Network(it)) }, onOther = { push(Screen.Picker(Target.Other)) })
+              Screen.Networks ->
+                NetworksScreen(model, top.focus, ::pop, onOpen = { push(Screen.Network(it)) }, onAdd = { push(Screen.AddNetwork) }, onOther = { push(Screen.Picker(Target.Other)) })
+              Screen.AddNetwork ->
+                AddNetworkScreen(
+                  model,
+                  top.focus,
+                  ::pop,
+                  onKind = { kind ->
+                    val initial = model.config.suggestion(model.network?.info, kind).orEmpty()
+                    when (kind) {
+                      MatchKind.WIFI -> push(Screen.RuleEntry(kind, initial, keyboard = true))
+                      // Four number boxes for the remote, the keyboard for a finger.
+                      MatchKind.ROUTER -> push(Screen.RuleEntry(kind, initial, keyboard = touch))
+                      MatchKind.ETHERNET -> push(Screen.Picker(Target.New(kind, "")))
+                    }
+                  },
+                )
+              is Screen.RuleEntry ->
+                if (s.keyboard) {
+                  TextEntryScreen(
+                    ask = Ask.of(s.kind),
+                    initial = s.initial,
+                    selectAll = s.kind == MatchKind.WIFI,
+                    action = "Next",
+                    onBack = ::pop,
+                    onSave = { entered(s.kind, it) },
+                    onCancel = ::pop,
+                  )
+                } else {
+                  IpEntryScreen(
+                    initial = s.initial,
+                    title = "Router address",
+                    help = "Enter the IPv4 address of the network's router.",
+                    action = "Next",
+                    okHint = "Go on with this address",
+                    onBack = ::pop,
+                    onSave = { entered(s.kind, it) },
+                    onKeyboard = {
+                      pop()
+                      push(s.copy(keyboard = true))
+                    },
+                  )
+                }
               is Screen.Network ->
                 NetworkScreen(
                   model = model,
                   index = s.index,
+                  found = s.found,
                   slot = top.focus,
                   onBack = ::pop,
                   onPicker = { push(Screen.Picker(Target.Saved(s.index))) },

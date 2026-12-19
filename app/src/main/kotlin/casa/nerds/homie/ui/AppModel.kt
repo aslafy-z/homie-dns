@@ -28,6 +28,7 @@ import casa.nerds.homie.config.Choice
 import casa.nerds.homie.config.Config
 import casa.nerds.homie.config.ConfigStore
 import casa.nerds.homie.config.Halt
+import casa.nerds.homie.config.NetworkRule
 import casa.nerds.homie.config.Planner
 import casa.nerds.homie.dns.Totals
 import casa.nerds.homie.net.NetworkWatcher
@@ -227,6 +228,8 @@ class AppModel(private val app: Context) {
       Target.Here -> config.choiceFor(network?.info)
       Target.Other -> config.other
       is Target.Saved -> config.rules.getOrNull(t.index)?.choice ?: config.other
+      // A network being added starts from the choice it uses now.
+      is Target.New -> config.other
     }
 
   /**
@@ -239,6 +242,7 @@ class AppModel(private val app: Context) {
         Target.Here -> config.ruleFor(network?.info)
         Target.Other -> null
         is Target.Saved -> config.rules.getOrNull(t.index)
+        is Target.New -> NetworkRule(t.kind, t.value, config.other)
       }
     return rule?.label ?: if (config.rules.isEmpty()) "Every network" else "Other networks"
   }
@@ -250,6 +254,7 @@ class AppModel(private val app: Context) {
         Target.Here -> config.withChoiceFor(network?.info, c)
         Target.Other -> config.copy(other = c)
         is Target.Saved -> config.withChoiceAt(t.index, c)
+        is Target.New -> config.withRule(t.kind, t.value, c)
       }
     )
   }
