@@ -2,6 +2,10 @@ package casa.nerds.homie.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import android.net.VpnService
 import android.os.Bundle
 import android.os.Process
@@ -44,12 +48,28 @@ class MainActivity : ComponentActivity() {
             }
           },
           askWifiNames = {
-            askingConsent = true
-            // Android 12+ ignores a request for precise location made without the approximate one.
-            location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            when (model.wifiNames) {
+              WifiNames.OFF -> {
+                askingConsent = true
+                // Android 12+ ignores a request for precise location made without the approximate one.
+                location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+              }
+              WifiNames.LOCATION_OFF -> openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+              WifiNames.ON -> openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+              WifiNames.NOT_ON_WIFI -> Unit
+            }
           },
         )
       }
+    }
+  }
+
+  /** A system settings screen; the general one when the device has no such screen. */
+  private fun openSettings(intent: Intent) {
+    try {
+      startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+      startActivity(Intent(Settings.ACTION_SETTINGS))
     }
   }
 

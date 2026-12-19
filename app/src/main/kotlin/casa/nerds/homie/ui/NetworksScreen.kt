@@ -44,14 +44,22 @@ fun AdvancedScreen(model: AppModel, onNetworks: () -> Unit, onWifiNames: () -> U
         },
         trailingContent = { Chevron() },
       )
-      if (model.wifiNameHidden) {
+      val names = model.wifiNames
+      if (names != WifiNames.NOT_ON_WIFI) {
         ListItem(
           selected = false,
           onClick = onWifiNames,
           modifier = Modifier.onTap(onWifiNames),
           headlineContent = { Text("Recognize Wi-Fi by name") },
-          supportingContent = { Text("Needs the Location permission; without it, networks are told apart by their router", maxLines = 2, overflow = TextOverflow.Ellipsis) },
-          trailingContent = { Chevron() },
+          supportingContent = {
+            when (names) {
+              WifiNames.OFF -> Text("Off: networks are told apart by their router. Press to allow the Location permission", maxLines = 2, overflow = TextOverflow.Ellipsis)
+              WifiNames.LOCATION_OFF ->
+                Text("Allowed, but the ${model.device}'s Location is off, so Android hides the name. Press to open the Location setting", color = Palette.warn, maxLines = 2, overflow = TextOverflow.Ellipsis)
+              else -> Text("On: ${model.network?.info?.ssid ?: "waiting for the name"}. Press to change the permission", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+          },
+          trailingContent = { Switch(checked = names == WifiNames.ON, onCheckedChange = null) },
         )
       }
       val u = model.updater

@@ -4,7 +4,11 @@ import casa.nerds.homie.dns.quietly
 import android.content.ComponentName
 import android.content.Context
 import android.content.ServiceConnection
+import android.Manifest
 import android.content.pm.PackageManager
+import android.location.LocationManager
+import android.os.Build
+import android.provider.Settings
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -103,6 +107,8 @@ class AppModel(private val app: Context) {
 
   fun attach() {
     config = ConfigStore.read(app)
+    // Back from the system settings, the permission or the Location switch may have changed.
+    watcher.stop()
     updater.visible = true
     stopListening =
       updater.listen {
@@ -163,9 +169,27 @@ class AppModel(private val app: Context) {
     return config.rules.indexOfFirst { info.matches(it) }.takeIf { it >= 0 }
   }
 
-  /** On Wi-Fi, but Android hides its name: the app is not allowed to use the location. */
-  val wifiNameHidden: Boolean
-    get() = network?.info?.let { it.wifi && it.ssid == null } == true
+  /**
+   * Whether Wi-Fi networks are recognized by name. Android shows the name only to an app allowed
+   * to use the location, and only while the device's Location is on.
+   */
+  val wifiNames: WifiNames
+    get() {
+      val info = network?.info
+      if (info == null || !info.wifi) return WifiNames.NOT_ON_WIFI
+      val allowed =
+        app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+          app.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+      return when {
+        !allowed -> WifiNames.OFF
+        !locationOn() -> WifiNames.LOCATION_OFF
+        else -> WifiNames.ON
+      }
+    }
+
+  private fun locationOn(): Boolean =
+    if (Build.VERSION.SDK_INT >= 28) app.getSystemService(LocationManager::class.java)?.isLocationEnabled == true
+    else @Suppress("DEPRECATION") Settings.Secure.getInt(app.contentResolver, Settings.Secure.LOCATION_MODE, 0) != 0
 
   /** Looks at the network again, after a permission was granted. */
   fun refreshNetwork() {
@@ -233,4 +257,13 @@ class AppModel(private val app: Context) {
       to.send(Message.obtain(null, what).apply { replyTo = incoming })
     } catch (_: RemoteException) {}
   }
+}
+
+enum class WifiNames {
+  NOT_ON_WIFI,
+  /** The app may not use the location: names are hidden. */
+  OFF,
+  /** Allowed, but the device's Location is off: Android still hides the name. */
+  LOCATION_OFF,
+  ON,
 }
