@@ -3,6 +3,11 @@ package casa.nerds.homie.ui
 import casa.nerds.homie.dns.quietly
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.net.VpnService
+import android.os.PowerManager
 import android.content.ServiceConnection
 import android.Manifest
 import android.content.pm.PackageManager
@@ -16,12 +21,14 @@ import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import casa.nerds.homie.config.Choice
 import casa.nerds.homie.config.Config
 import casa.nerds.homie.config.ConfigStore
 import casa.nerds.homie.config.Halt
+import casa.nerds.homie.config.Planner
 import casa.nerds.homie.net.NetworkWatcher
 import casa.nerds.homie.net.Underlying
 import casa.nerds.homie.update.UpdateJob
@@ -44,6 +51,20 @@ class AppModel(private val app: Context) {
 
   /** The user refused the system's VPN consent just now; the next press of the switch asks again. */
   private var declined by mutableStateOf(false)
+
+  /** How many times the VPN consent was refused since the screen opened: the setup ends on the next one. */
+  var declines by mutableIntStateOf(0)
+    private set
+
+  /** What Android does not allow yet, in the order the setup asks; read again whenever the screen comes back. */
+  var steps by mutableStateOf(listOf<Step>())
+    private set
+
+  /** The system's dialog for the local network was answered no; it may not show a second time. */
+  var localRefused by mutableStateOf(false)
+    private set
+
+  private val setup = app.getSharedPreferences("setup", Context.MODE_PRIVATE)
 
   /** What the home screen shows: the tunnel's state, or why there is none. */
   val phase: Phase
@@ -74,7 +95,11 @@ class AppModel(private val app: Context) {
     private set
 
   private var stopListening: (() -> Unit)? = null
-  private val watcher = NetworkWatcher(app, main) { network = it }
+  private val watcher =
+    NetworkWatcher(app, main) {
+      network = it
+      refreshSteps()
+    }
   private var service: Messenger? = null
   private var bound = false
 
@@ -129,7 +154,55 @@ class AppModel(private val app: Context) {
     if (updater.available && updater.automatic) UpdateJob.schedule(app)
     updater.autoLater()
     watcher.start()
+    refreshSteps()
     bind()
+  }
+
+  fun refreshSteps() {
+    steps = Step.entries.filter(::missing)
+  }
+
+  private fun missing(step: Step): Boolean =
+    when (step) {
+      Step.VPN -> VpnService.prepare(app) != null
+      Step.LOCAL_NETWORK ->
+        Build.VERSION.SDK_INT >= 37 &&
+          app.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED &&
+          Planner.wantsLocal(choiceOf(Target.Here), network?.dns.orEmpty())
+      Step.BATTERY -> app.getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(app.packageName) == false && batteryScreen != null
+      Step.DATA -> app.getSystemService(ConnectivityManager::class.java)?.restrictBackgroundStatus == ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED
+      Step.WIFI_NAMES -> wifiNames.let { it == WifiNames.OFF || it == WifiNames.LOCATION_OFF }
+    }
+
+  /**
+   * The screen that lifts the battery restrictions: Android's own question, else its list of
+   * apps; null on a device with neither. Android TV answers both with an empty stub activity,
+   * which shows nothing: that is no screen either.
+   */
+  val batteryScreen: Intent? by lazy {
+    val ask = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.fromParts("package", app.packageName, null))
+    listOf(ask, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)).firstOrNull { intent ->
+      app.packageManager.resolveActivity(intent, 0)?.activityInfo?.name?.endsWith("EmptyStubActivity") == false
+    }
+  }
+
+  /** The steps to walk through when turning on: what is missing, less what the user chose to skip. */
+  fun stepsAtTurnOn(): List<Step> {
+    val skipped = setup.getStringSet(KEY_SKIPPED, emptySet()).orEmpty()
+    return steps.filter { it.name !in skipped }
+  }
+
+  /** Remembers that the user skipped [step], so turning on does not ask for it again. */
+  fun skip(step: Step) {
+    val skipped = setup.getStringSet(KEY_SKIPPED, emptySet()).orEmpty()
+    setup.edit().putStringSet(KEY_SKIPPED, skipped + step.name).apply()
+  }
+
+  /** The system's answer to the request for the local network. */
+  fun localNetworkAnswered(granted: Boolean) {
+    localRefused = !granted
+    refreshNetwork()
+    refreshSteps()
   }
 
   fun detach() {
@@ -255,6 +328,7 @@ class AppModel(private val app: Context) {
 
   fun consentRefused() {
     declined = true
+    declines++
   }
 
   private fun bind() {
@@ -272,6 +346,10 @@ class AppModel(private val app: Context) {
     try {
       to.send(Message.obtain(null, what).apply { replyTo = incoming })
     } catch (_: RemoteException) {}
+  }
+
+  private companion object {
+    const val KEY_SKIPPED = "skipped"
   }
 }
 

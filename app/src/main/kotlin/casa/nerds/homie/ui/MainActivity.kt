@@ -15,63 +15,100 @@ import androidx.activity.result.contract.ActivityResultContracts
 
 class MainActivity : ComponentActivity() {
   private lateinit var model: AppModel
-  private var askingConsent = false
+  /** A system dialog or settings screen is open over the app, which waits for it. */
+  private var awaiting = false
 
   // Android shows Wi-Fi names only to apps allowed to use the location; nothing else is read.
   private val location =
     registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-      askingConsent = false
+      awaiting = false
       model.refreshNetwork()
+      model.refreshSteps()
+    }
+
+  private val localNetwork =
+    registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      awaiting = false
+      model.localNetworkAnswered(granted)
     }
 
   private val consent =
     registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-      askingConsent = false
+      awaiting = false
       if (r.resultCode == Activity.RESULT_OK) model.turnOn() else model.consentRefused()
+      model.refreshSteps()
+    }
+
+  // Back from a system settings screen: what it was opened for may be allowed now.
+  private val settings =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+      awaiting = false
+      model.refreshNetwork()
+      model.refreshSteps()
     }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     model = AppModel(applicationContext)
-    setContent {
-      HomieTheme {
-        App(
-          model = model,
-          requestOn = {
-            // The system asks once; after that prepare() returns null.
-            val ask = VpnService.prepare(this)
-            if (ask == null) {
-              model.turnOn()
-            } else {
-              askingConsent = true
-              consent.launch(ask)
-            }
-          },
-          askWifiNames = {
-            when (model.wifiNames) {
-              WifiNames.OFF -> {
-                askingConsent = true
-                // Android 12+ ignores a request for precise location made without the approximate one.
-                location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-              }
-              WifiNames.LOCATION_OFF -> openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-              WifiNames.ON -> openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
-              WifiNames.NOT_ON_WIFI -> Unit
-            }
-          },
-          openAppSettings = { openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) },
-        )
-      }
+    setContent { HomieTheme { App(model, ::requestOn, ::askWifiNames, openAppSettings = { openSettings(appDetails()) }, onStep = ::ask) } }
+  }
+
+  private fun requestOn() {
+    // The system asks once; after that prepare() returns null.
+    val ask = VpnService.prepare(this)
+    if (ask == null) {
+      model.turnOn()
+    } else {
+      awaiting = true
+      consent.launch(ask)
     }
   }
 
-  /** A system settings screen; the general one when the device has no such screen. */
-  private fun openSettings(intent: Intent) {
-    try {
-      startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-      startActivity(Intent(Settings.ACTION_SETTINGS))
+  private fun askWifiNames() {
+    when (model.wifiNames) {
+      WifiNames.OFF -> {
+        awaiting = true
+        // Android 12+ ignores a request for precise location made without the approximate one.
+        location.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+      }
+      WifiNames.LOCATION_OFF -> openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+      WifiNames.ON -> openSettings(appDetails())
+      WifiNames.NOT_ON_WIFI -> Unit
     }
+  }
+
+  /** Asks Android for what [step] of the setup needs: its own dialog when there is one, else the screen of the setting. */
+  private fun ask(step: Step) {
+    when (step) {
+      Step.VPN -> requestOn()
+      Step.LOCAL_NETWORK ->
+        if (model.localRefused) {
+          openSettings(appDetails())
+        } else {
+          awaiting = true
+          localNetwork.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        }
+      Step.BATTERY -> openSettings(*listOfNotNull(model.batteryScreen).toTypedArray(), appDetails())
+      Step.DATA -> openSettings(Intent(Settings.ACTION_IGNORE_BACKGROUND_DATA_RESTRICTIONS_SETTINGS, Uri.fromParts("package", packageName, null)), appDetails())
+      Step.WIFI_NAMES -> askWifiNames()
+    }
+  }
+
+  private fun appDetails() = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+
+  /**
+   * Opens the first of [screens] this device has, then the general settings. The app stays behind
+   * it and looks again at what is allowed when the user comes back.
+   */
+  private fun openSettings(vararg screens: Intent) {
+    awaiting = true
+    for (intent in screens.toList() + Intent(Settings.ACTION_SETTINGS)) {
+      try {
+        settings.launch(intent)
+        return
+      } catch (_: ActivityNotFoundException) {}
+    }
+    awaiting = false
   }
 
   override fun onStart() {
@@ -85,7 +122,7 @@ class MainActivity : ComponentActivity() {
     // Leaving the screen ends this process: the VPN lives in its own (":vpn") and everything
     // the screen needs is read again on the next start, so nothing is lost and the UI's memory
     // (about 20 MB) is given back at once instead of whenever Android reclaims it.
-    if (!isChangingConfigurations && !askingConsent) {
+    if (!isChangingConfigurations && !awaiting) {
       finishAndRemoveTask()
       exiting = true
     }

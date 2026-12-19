@@ -76,6 +76,18 @@ object Planner {
         else Plan.Unavailable("No DNS-over-HTTPS address set")
     }
 
+  /**
+   * Whether [config] forwards to the local network where the network offers [detected]: a router's
+   * own servers nearly always are there (and are taken to be, before the network is known), a typed
+   * address may be. The addresses behind a hostname are not known here.
+   */
+  fun wantsLocal(config: Choice, detected: List<InetAddress>): Boolean =
+    when (config.mode) {
+      Mode.ROUTER -> detected.isEmpty() || plan(config, detected).local
+      Mode.CUSTOM_IP -> plan(config, detected).local
+      Mode.PRESET, Mode.CUSTOM_TLS, Mode.CUSTOM_HTTPS -> false
+    }
+
   /** Every server the network offered, marked used or not by the current choice. */
   fun annotate(config: Choice, detected: List<InetAddress>): List<Detected> {
     val used = if (config.mode == Mode.ROUTER) routerServers(config, detected).toSet() else emptySet()

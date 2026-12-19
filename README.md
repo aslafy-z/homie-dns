@@ -73,7 +73,9 @@ Download the APK of the [latest release](https://github.com/aslafy-z/homie-dns/r
 
 After that the app keeps itself up to date from the channel it came from (edge or tagged releases). The first update asks to allow installs from Homie DNS and to confirm; from then on, on Android 12 or later, updates install without a prompt.
 
-The first time you turn it on, Android asks to allow the VPN connection: press OK.
+The first time you turn it on, a short setup walks through what Android must allow, one step per page and only the steps your device needs: the VPN connection (press OK when Android asks), access to the local network on Android 17 or later, no battery restriction, unrestricted data when Data Saver is on and, optionally, the Wi-Fi name. Every step but the VPN one has a Skip and none of them keeps the VPN from turning on. **Advanced**, then **Android permissions**, opens the setup again.
+
+If Android still refuses the connections lookups are forwarded from (they fail at once with `EPERM`), the home screen says so in amber, with a button to the setting that lifts the restriction.
 
 ## How it works
 
@@ -107,7 +109,9 @@ The VPN runs in its own small process; the screen's process exits as soon as you
 | VPN (asked by Android once) | to carry the device's DNS lookups; nothing else is routed into the tunnel |
 | Location (optional) | Android shows Wi-Fi names only to apps allowed to use the location; Homie DNS reads the name to tell networks apart and nothing else. Without it, networks are recognized by their router's address. |
 | Run at startup, foreground service | to come back on after a reboot or an update |
-| Nearby devices: local network (Android 17 and later) | to reach a DNS server on your own network, such as your router or a home lab resolver; Android refuses those connections otherwise |
+| Nearby devices: local network (Android 17 and later) | to reach a DNS server on your own network, such as your router or a home lab resolver; Android refuses those connections otherwise. Asked in the setup when the chosen DNS server is on the local network. |
+| No battery restriction (optional) | so Android does not stop the VPN or cut its network access while it runs in the background. Asked in the setup, on devices that have the setting (most TVs do not). |
+| Unrestricted data (optional) | the same, while Data Saver is on. The setup opens that setting only then. |
 | Install apps | to install its own updates; it only ever installs APKs from this repository's releases that match their published SHA-256 |
 
 ## Limits

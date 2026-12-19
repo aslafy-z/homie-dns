@@ -8,6 +8,8 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- The setup asks to lift battery restrictions: with them Android may stop the VPN or cut its network. -->
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
   <!-- Updates from GitHub releases: the install itself, without a prompt once the app installed the running build. -->
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
   <!-- Optional: Android shows the Wi-Fi name only to apps allowed to use the location. -->
@@ -20,6 +22,17 @@
   <!-- A TV app first, but it installs and works on phones and tablets too. -->
   <uses-feature android:name="android.software.leanback" android:required="false" />
   <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+
+  <!-- To know whether this device has the battery screens the setup would open; many TVs have none. -->
+  <queries>
+    <intent>
+      <action android:name="android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+      <data android:scheme="package" />
+    </intent>
+    <intent>
+      <action android:name="android.settings.IGNORE_BATTERY_OPTIMIZATION_SETTINGS" />
+    </intent>
+  </queries>
 
   <application
     android:allowBackup="false"

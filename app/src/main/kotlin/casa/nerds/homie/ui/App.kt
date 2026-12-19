@@ -20,6 +20,7 @@ import androidx.tv.material3.Surface
 import androidx.tv.material3.SurfaceDefaults
 import casa.nerds.homie.config.Mode
 import casa.nerds.homie.config.Planner
+import casa.nerds.homie.dns.Block
 import java.net.Inet4Address
 
 /** Whose DNS choice a picker edits. */
@@ -52,6 +53,9 @@ sealed interface Screen {
   data class Network(val index: Int) : Screen
 
   data object Recent : Screen
+
+  /** The setup of the Android allowances: all that is missing, or only [only]; see [SetupScreen]. */
+  data class Setup(val only: Set<Step>?, val closes: Boolean) : Screen
 }
 
 enum class TextKind { IP, TLS, HTTPS }
@@ -62,7 +66,7 @@ private class Entry(val screen: Screen) {
 }
 
 @Composable
-fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAppSettings: () -> Unit) {
+fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAppSettings: () -> Unit, onStep: (Step) -> Unit) {
   var stack by remember { mutableStateOf(listOf(Entry(Screen.Home))) }
   fun push(s: Screen) {
     stack = stack + Entry(s)
@@ -93,13 +97,28 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAp
                 HomeScreen(
                   model = model,
                   slot = top.focus,
-                  onToggle = { if (model.running) model.turnOff() else requestOn() },
-                  onFix = openAppSettings,
+                  onToggle = {
+                    if (model.running) {
+                      model.turnOff()
+                    } else {
+                      // With the VPN consent already given the tunnel starts at once; the setup
+                      // then shows what else Android should allow, and every page of it has a Skip.
+                      val todo = model.stepsAtTurnOn()
+                      if (Step.VPN !in todo) requestOn()
+                      if (todo.isNotEmpty()) push(Screen.Setup(todo.toSet(), closes = true))
+                    }
+                  },
+                  onFix = {
+                    val steps = if (model.status.block == Block.LOCAL_NETWORK) setOf(Step.LOCAL_NETWORK) else setOf(Step.BATTERY, Step.DATA)
+                    if (model.steps.any { it in steps }) push(Screen.Setup(steps, closes = true)) else openAppSettings()
+                  },
                   onPicker = { push(Screen.Picker(Target.Here)) },
                   onRecent = { push(Screen.Recent) },
                   onAdvanced = { push(Screen.Advanced) },
                 )
-              Screen.Advanced -> AdvancedScreen(model, top.focus, ::pop, onNetworks = { push(Screen.Networks) }, onWifiNames = askWifiNames)
+              Screen.Advanced ->
+                AdvancedScreen(model, top.focus, ::pop, onNetworks = { push(Screen.Networks) }, onWifiNames = askWifiNames, onSetup = { push(Screen.Setup(null, closes = false)) })
+              is Screen.Setup -> SetupScreen(model, s.only, s.closes, ::pop, onStep)
               is Screen.Picker -> {
                 val c = model.choiceOf(s.target)
                 PickerScreen(

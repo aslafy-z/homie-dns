@@ -28,13 +28,13 @@ import casa.nerds.homie.config.Planner
 
 /** The rarely needed settings, and what the network offers, kept off the home screen. */
 @Composable
-fun AdvancedScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onNetworks: () -> Unit, onWifiNames: () -> Unit) {
+fun AdvancedScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onNetworks: () -> Unit, onWifiNames: () -> Unit, onSetup: () -> Unit) {
   val layout = LocalLayout.current
   val type = layout.type
   val config = model.config
   val names = model.wifiNames
   val updater = model.updater
-  val keys = listOfNotNull("networks", "wifi".takeIf { names != WifiNames.NOT_ON_WIFI }, "updates", "automatic".takeIf { updater.available })
+  val keys = listOfNotNull("networks", "wifi".takeIf { names != WifiNames.NOT_ON_WIFI }, "updates", "automatic".takeIf { updater.available }, "setup")
   val start = remember { slot.start("networks", keys) }
 
   @Composable
@@ -86,6 +86,14 @@ fun AdvancedScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onNetwo
         trail = if (model.automaticUpdates) Trail.SWITCH_ON else Trail.SWITCH_OFF,
       )
     }
+    ActionRow(
+      "Android permissions",
+      onSetup,
+      Modifier.slot(slot, "setup", start == "setup"),
+      detail = Setup.summary(model.steps),
+      glyph = Glyph.ADVANCED.takeIf { !layout.wide },
+      trail = Trail.MORE,
+    )
   }
 
   Page("Advanced", onBack) {
