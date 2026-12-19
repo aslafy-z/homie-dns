@@ -23,6 +23,14 @@ Edit [dev/brand.mjs](../../dev/brand.mjs) and run `node dev/brand.mjs` from the 
 
 Run `./gradlew testDebugUnitTest assembleDebug assembleRelease` to check the app. Inspect round and squircle masks, themed icons, the connected VPN notification and the Leanback launcher on devices.
 
+## README pictures
+
+- [Hero](../readme/hero.png), 2000 x 800, at the top of the README.
+- [Social preview](../readme/social-preview.png), 1280 x 640. GitHub does not read it from the tree: upload it in the repository's Settings, General, Social preview.
+- [Framed screenshots](../readme) (`screen-*.png`) and the Why, How it works and Memory diagrams.
+
+Run `dev/screenshots.sh` for the raw screenshots, then `node dev/readme-art.mjs`, both from the repository root. The second reads [mark.svg](mark.svg) and [icon.svg](icon.svg) from this folder and the screenshots from `docs/screenshots`, so run it again after `dev/brand.mjs` changes the mark. It uses Node.js, rsvg-convert, ImageMagick 7 (magick) and Inter, or Adwaita Sans when Inter is not installed. pngquant, or Python's Pillow built with libimagequant, cuts the files to a 256-color palette; oxipng packs them further.
+
 ## Design history
 
 These JPEG copies preserve the six exploration sheets in order. Only the assets under app/src/main/res ship in the app.
