@@ -167,7 +167,7 @@ class DnsVpnService : VpnService() {
     val u = underlying
     val rule = config.ruleFor(u?.info)
     val plan = if (u == null) Plan.Unavailable("No network connection") else Planner.plan(config.choiceFor(u.info), u.dns)
-    scope = if (u == null) "" else rule?.label ?: "Other networks"
+    scope = rule?.label.orEmpty()
     val old = upstream
     upstream = u?.let { plan.upstream(AndroidNet(it.network)) }
     old?.close()

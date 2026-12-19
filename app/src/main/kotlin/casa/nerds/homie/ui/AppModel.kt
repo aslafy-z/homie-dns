@@ -107,8 +107,8 @@ class AppModel(private val app: Context) {
   /** What a picker for [t] is about, for its title. */
   fun titleOf(t: Target): String =
     when (t) {
-      Target.Here -> network?.let { "DNS on ${it.name}" } ?: "DNS on this network"
-      Target.Other -> "DNS on other networks"
+      Target.Here -> config.ruleFor(network?.info)?.let { "DNS on ${it.label}" } ?: if (config.rules.isEmpty()) "DNS server" else "DNS on other networks"
+      Target.Other -> if (config.rules.isEmpty()) "DNS on every network" else "DNS on other networks"
       is Target.Saved -> "DNS on ${config.rules.getOrNull(t.index)?.label ?: "this network"}"
     }
 
@@ -116,7 +116,7 @@ class AppModel(private val app: Context) {
   fun choose(t: Target, c: Choice) {
     save(
       when (t) {
-        Target.Here -> network?.let { config.withChoiceFor(it.info, c) } ?: config.copy(other = c)
+        Target.Here -> config.withChoiceFor(network?.info, c)
         Target.Other -> config.copy(other = c)
         is Target.Saved -> config.withChoiceAt(t.index, c)
       }
@@ -124,6 +124,13 @@ class AppModel(private val app: Context) {
   }
 
   fun forget(index: Int) = save(config.without(index))
+
+  /** Saves the current network with a DNS of its own; returns its place in the list, or null. */
+  fun addThisNetwork(): Int? {
+    val info = network?.info ?: return null
+    save(config.withOwnEntry(info))
+    return config.rules.indexOfFirst { info.matches(it) }.takeIf { it >= 0 }
+  }
 
   /** On Wi-Fi, but Android hides its name: the app is not allowed to use the location. */
   val wifiNameHidden: Boolean

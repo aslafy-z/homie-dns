@@ -46,6 +46,8 @@ sealed interface Screen {
 
   data class TextEntry(val kind: TextKind, val target: Target) : Screen
 
+  data object Advanced : Screen
+
   data object Networks : Screen
 
   data class Network(val index: Int) : Screen
@@ -94,19 +96,16 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit) {
             homeFocus = HOME_DNS
             push(Screen.Picker(Target.Here))
           },
-          onNetworks = {
-            homeFocus = HOME_NETWORKS
-            push(Screen.Networks)
-          },
           onRecent = {
             homeFocus = HOME_RECENT
             push(Screen.Recent)
           },
-          onWifiNames = {
-            homeFocus = HOME_WIFI
-            askWifiNames()
+          onAdvanced = {
+            homeFocus = HOME_ADVANCED
+            push(Screen.Advanced)
           },
         )
+      Screen.Advanced -> AdvancedScreen(model, onNetworks = { push(Screen.Networks) }, onWifiNames = askWifiNames)
       is Screen.Picker -> {
         val c = model.choiceOf(s.target)
         PickerScreen(
@@ -199,5 +198,4 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit) {
 const val HOME_TOGGLE = 0
 const val HOME_DNS = 1
 const val HOME_RECENT = 2
-const val HOME_NETWORKS = 3
-const val HOME_WIFI = 4
+const val HOME_ADVANCED = 3

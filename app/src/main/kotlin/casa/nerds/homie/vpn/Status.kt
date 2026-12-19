@@ -14,7 +14,7 @@ data class Status(
   val queries: Int = 0,
   val failures: Int = 0,
   val recent: List<QueryEntry> = emptyList(),
-  /** Which entry applies: a saved network's name, or "Other networks". */
+  /** The saved network whose entry applies, or empty when the common one does. */
   val scope: String = "",
 ) {
   fun encode(): String =

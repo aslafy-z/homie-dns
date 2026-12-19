@@ -20,21 +20,77 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import casa.nerds.homie.config.MatchKind
 
+/** The rarely needed settings, kept off the home screen. */
+@Composable
+fun AdvancedScreen(model: AppModel, onNetworks: () -> Unit, onWifiNames: () -> Unit) {
+  val first = remember { FocusRequester() }
+  LaunchedEffect(Unit) { first.requestFocus() }
+  val config = model.config
+  Column(Modifier.fillMaxSize()) {
+    ScreenTitle("Advanced")
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+      ListItem(
+        selected = false,
+        onClick = onNetworks,
+        modifier = Modifier.focusRequester(first).onTap(onNetworks),
+        headlineContent = { Text("A DNS per network") },
+        supportingContent = {
+          Text(
+            if (config.rules.isEmpty()) "Off: the same DNS on every network" else if (config.rules.size == 1) "1 network with its own DNS" else "${config.rules.size} networks with their own DNS",
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        },
+        trailingContent = { Chevron() },
+      )
+      if (model.wifiNameHidden) {
+        ListItem(
+          selected = false,
+          onClick = onWifiNames,
+          modifier = Modifier.onTap(onWifiNames),
+          headlineContent = { Text("Recognize Wi-Fi by name") },
+          supportingContent = { Text("Needs the Location permission; without it, networks are told apart by their router", maxLines = 2, overflow = TextOverflow.Ellipsis) },
+          trailingContent = { Chevron() },
+        )
+      }
+      DetectedCard(model)
+    }
+  }
+}
+
 /** Saved networks with their own DNS, then the entry for every other network. */
 @Composable
 fun NetworksScreen(model: AppModel, onOpen: (Int) -> Unit, onOther: () -> Unit) {
   val first = remember { FocusRequester() }
   LaunchedEffect(Unit) { first.requestFocus() }
   val config = model.config
-  val here = config.ruleFor(model.network?.info)
+  val info = model.network?.info
+  val here = config.ruleFor(info)
+  val name = model.network?.name
+  // The network the device is on, when it is not saved yet and can be recognized.
+  val canAdd = here == null && info?.key() != null && name != null
   Column(Modifier.fillMaxSize()) {
-    ScreenTitle("Networks", "Each saved network keeps its own DNS. Set one from the home screen while connected to it.")
+    ScreenTitle("A DNS per network", "A saved network keeps its own DNS; every other network uses the common one.")
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      if (canAdd) {
+        val add = {
+          model.addThisNetwork()?.let(onOpen)
+          Unit
+        }
+        ListItem(
+          selected = false,
+          onClick = add,
+          modifier = Modifier.focusRequester(first).onTap(add),
+          headlineContent = { Text("Give $name its own DNS") },
+          supportingContent = { Text("The network you are on now", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+          trailingContent = { Text("+", style = MaterialTheme.typography.headlineMedium) },
+        )
+      }
       config.rules.forEachIndexed { i, rule ->
         ListItem(
           selected = false,
           onClick = { onOpen(i) },
-          modifier = (if (i == 0) Modifier.focusRequester(first) else Modifier).onTap { onOpen(i) },
+          modifier = (if (i == 0 && !canAdd) Modifier.focusRequester(first) else Modifier).onTap { onOpen(i) },
           headlineContent = { Text(if (rule == here) "${rule.label} (connected)" else rule.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
           supportingContent = { Text(Labels.choice(rule.choice), maxLines = 1, overflow = TextOverflow.Ellipsis) },
           trailingContent = { Chevron() },
@@ -42,7 +98,7 @@ fun NetworksScreen(model: AppModel, onOpen: (Int) -> Unit, onOther: () -> Unit) 
       }
       if (config.rules.isEmpty()) {
         Text(
-          "No saved network yet.",
+          "No network saved yet.",
           style = MaterialTheme.typography.bodyLarge,
           color = Palette.muted,
           modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
@@ -51,8 +107,8 @@ fun NetworksScreen(model: AppModel, onOpen: (Int) -> Unit, onOther: () -> Unit) 
       ListItem(
         selected = false,
         onClick = onOther,
-        modifier = (if (config.rules.isEmpty()) Modifier.focusRequester(first) else Modifier).onTap(onOther),
-        headlineContent = { Text("Other networks") },
+        modifier = (if (config.rules.isEmpty() && !canAdd) Modifier.focusRequester(first) else Modifier).onTap(onOther),
+        headlineContent = { Text(if (config.rules.isEmpty()) "Every network" else "Other networks") },
         supportingContent = { Text(Labels.choice(config.other), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         trailingContent = { Chevron() },
       )

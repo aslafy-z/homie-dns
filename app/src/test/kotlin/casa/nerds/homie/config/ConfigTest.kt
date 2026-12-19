@@ -32,18 +32,30 @@ class ConfigTest {
   }
 
   @Test
-  fun `other networks leave DNS as is until told otherwise`() {
-    assertTrue(Config().choiceFor(home).leavesAsIs)
+  fun `a config from the first versions becomes the entry for all networks`() {
+    val old = "enabled=true\nmode=CUSTOM_IP\nipv4Only=true\npreset=cloudflare\nprotocol=PLAIN\ncustomIp=192.168.1.53\ncustomTls=\ncustomHttps=\n"
+    val c = Config.decode(old)
+    assertTrue(c.enabled)
+    assertEquals(Choice(Mode.CUSTOM_IP, customIp = "192.168.1.53"), c.other)
+    assertEquals(c, Config.decode(c.encode()))
   }
 
   @Test
-  fun `a choice made on a network is saved for that network only`() {
+  fun `without saved networks one choice applies everywhere`() {
     val c = Config().withChoiceFor(home, Choice(Mode.PRESET))
+    assertTrue(c.rules.isEmpty())
+    assertEquals(Mode.PRESET, c.choiceFor(cafe).mode)
+  }
+
+  @Test
+  fun `a saved network starts from the current choice and then keeps its own`() {
+    val c = Config(other = Choice(Mode.PRESET)).withOwnEntry(home)
     assertEquals(listOf(NetworkRule(MatchKind.WIFI, "home", Choice(Mode.PRESET))), c.rules)
-    assertEquals(Mode.PRESET, c.choiceFor(home).mode)
-    assertTrue(c.choiceFor(cafe).leavesAsIs)
-    // Saving again on the same network edits its entry instead of adding one.
-    assertEquals(1, c.withChoiceFor(home, Choice(Mode.CUSTOM_IP, customIp = "1.2.3.4")).rules.size)
+    val d = c.withChoiceFor(home, Choice(Mode.CUSTOM_IP, customIp = "1.2.3.4"))
+    assertEquals("1.2.3.4", d.choiceFor(home).customIp)
+    assertEquals(Mode.PRESET, d.choiceFor(cafe).mode)
+    // Adding the same network twice changes nothing.
+    assertEquals(d, d.withOwnEntry(home))
   }
 
   @Test
@@ -51,9 +63,9 @@ class ConfigTest {
     assertEquals(MatchKind.ROUTER to "10.0.0.1", cafe.key())
     assertEquals(MatchKind.ETHERNET to "", wired.key())
     assertEquals(MatchKind.WIFI to "home", home.key())
-    val c = Config().withChoiceFor(cafe, Choice(Mode.PRESET))
+    val c = Config().withOwnEntry(cafe).withChoiceFor(cafe, Choice(Mode.PRESET))
     assertEquals(Mode.PRESET, c.choiceFor(NetworkInfo(wifi = true, router = "10.0.0.1")).mode)
-    assertTrue(c.choiceFor(NetworkInfo(wifi = true, router = "10.0.0.2")).leavesAsIs)
+    assertEquals(Choice(), c.choiceFor(NetworkInfo(wifi = true, router = "10.0.0.2")))
   }
 
   @Test
@@ -69,7 +81,7 @@ class ConfigTest {
     assertEquals("quad9", c.choiceFor(home).preset)
     assertEquals("adguard", c.choiceFor(wired).preset)
     assertEquals("adguard", c.without(0).choiceFor(home).preset)
-    assertTrue(c.without(0).without(0).choiceFor(home).leavesAsIs)
+    assertEquals(Choice(), c.without(0).without(0).choiceFor(home))
   }
 }
 

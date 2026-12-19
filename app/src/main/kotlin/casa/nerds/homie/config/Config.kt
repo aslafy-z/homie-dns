@@ -24,17 +24,10 @@ data class Choice(
   val customTls: String = "",
   val customHttps: String = "",
 ) {
-  /** Router, all servers: what the device does without the app. */
-  val leavesAsIs: Boolean
-    get() = mode == Mode.ROUTER && !ipv4Only
-
   internal fun cells(): List<String> =
     listOf(mode.name, ipv4Only.toString(), preset, protocol.name, customIp, customTls, customHttps)
 
   companion object {
-    /** The choice for networks without one of their own: leave their DNS as is. */
-    val AS_IS = Choice(mode = Mode.ROUTER, ipv4Only = false)
-
     internal fun of(cells: List<String>, fallback: Choice): Choice {
       if (cells.size < 7) return fallback
       val d = Choice()
@@ -99,23 +92,32 @@ data class NetworkRule(val kind: MatchKind, val value: String, val choice: Choic
       }
 }
 
-/** What the user chose: on or off, a DNS choice per saved network, and one for all other networks. */
+/**
+ * What the user chose: on or off, the DNS choice for every network, and the networks saved with
+ * a choice of their own.
+ */
 data class Config(
   val enabled: Boolean = false,
   val rules: List<NetworkRule> = emptyList(),
-  val other: Choice = Choice.AS_IS,
+  /** Every network without an entry of its own; with no saved network, simply everywhere. */
+  val other: Choice = Choice(),
 ) {
   /** The first saved network this one matches, in the order they were saved. */
   fun ruleFor(info: NetworkInfo?): NetworkRule? = info?.let { i -> rules.firstOrNull { i.matches(it) } }
 
   fun choiceFor(info: NetworkInfo?): Choice = ruleFor(info)?.choice ?: other
 
-  /** Sets the choice for the current network: its saved entry, or a new one keyed the best way. */
-  fun withChoiceFor(info: NetworkInfo, choice: Choice): Config {
-    val rule = ruleFor(info)
-    if (rule != null) return copy(rules = rules.map { if (it == rule) it.copy(choice = choice) else it })
-    val (kind, value) = info.key() ?: return copy(other = choice)
-    return copy(rules = rules + NetworkRule(kind, value, choice))
+  /** Sets the choice that applies on the current network: its saved entry if it has one, else the common one. */
+  fun withChoiceFor(info: NetworkInfo?, choice: Choice): Config {
+    val rule = ruleFor(info) ?: return copy(other = choice)
+    return copy(rules = rules.map { if (it == rule) it.copy(choice = choice) else it })
+  }
+
+  /** Saves the current network with a choice of its own, starting from the one it uses now. */
+  fun withOwnEntry(info: NetworkInfo): Config {
+    if (ruleFor(info) != null) return this
+    val (kind, value) = info.key() ?: return this
+    return copy(rules = rules + NetworkRule(kind, value, choiceFor(info)))
   }
 
   fun withChoiceAt(index: Int, choice: Choice): Config =
@@ -139,15 +141,18 @@ data class Config(
     /** Reads [encode]'s output; a missing or broken value falls back to the default. */
     fun decode(text: String): Config {
       var enabled = false
-      var other = Choice.AS_IS
+      var other = Choice()
       val rules = mutableListOf<NetworkRule>()
+      // The first versions saved one choice as flat keys; it becomes the entry for all networks.
+      val legacy = mutableMapOf<String, String>()
       for (line in text.lineSequence()) {
         val eq = line.indexOf('=')
         if (eq <= 0) continue
         val cells = line.substring(eq + 1).split('\t')
-        when (line.substring(0, eq)) {
+        when (val key = line.substring(0, eq)) {
+          in LEGACY_KEYS -> legacy[key] = line.substring(eq + 1)
           "enabled" -> enabled = cells[0].toBooleanStrictOrNull() ?: false
-          "other" -> other = Choice.of(cells, Choice.AS_IS)
+          "other" -> other = Choice.of(cells, Choice())
           "rule" -> {
             val kind = MatchKind.entries.firstOrNull { it.name == cells[0] } ?: continue
             if (cells.size < 9) continue
@@ -155,7 +160,12 @@ data class Config(
           }
         }
       }
+      if ("mode" in legacy && !text.contains("\nother=") && !text.startsWith("other=")) {
+        other = Choice.of(LEGACY_KEYS.map { legacy[it].orEmpty() }, Choice())
+      }
       return Config(enabled, rules, other)
     }
+
+    private val LEGACY_KEYS = listOf("mode", "ipv4Only", "preset", "protocol", "customIp", "customTls", "customHttps")
   }
 }

@@ -46,21 +46,18 @@ fun HomeScreen(
   initialFocus: Int,
   onToggle: () -> Unit,
   onPicker: () -> Unit,
-  onNetworks: () -> Unit,
   onRecent: () -> Unit,
-  onWifiNames: () -> Unit,
+  onAdvanced: () -> Unit,
 ) {
   val toggle = remember { FocusRequester() }
   val dns = remember { FocusRequester() }
-  val networks = remember { FocusRequester() }
   val recent = remember { FocusRequester() }
-  val wifi = remember { FocusRequester() }
+  val advanced = remember { FocusRequester() }
   LaunchedEffect(Unit) {
     when (initialFocus) {
       HOME_DNS -> dns
-      HOME_NETWORKS -> networks
       HOME_RECENT -> recent
-      HOME_WIFI -> if (model.wifiNameHidden) wifi else dns
+      HOME_ADVANCED -> advanced
       else -> toggle
     }.requestFocus()
   }
@@ -100,7 +97,7 @@ fun HomeScreen(
       if (status.state == State.ON) {
         Text(status.upstream, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (status.scope.isNotEmpty()) {
-          Text("Entry: ${status.scope}", style = MaterialTheme.typography.bodyMedium, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          Text("Saved for ${status.scope}", style = MaterialTheme.typography.bodyMedium, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
       }
       Spacer(Modifier.height(28.dp))
@@ -116,32 +113,13 @@ fun HomeScreen(
 
   @Composable
   fun ActionsPane(modifier: Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      val config = model.config
-      val own = config.ruleFor(model.network?.info) != null
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
       ListItem(
         selected = false,
         onClick = onPicker,
         modifier = Modifier.focusRequester(dns).onTap(onPicker),
         headlineContent = { Text(model.titleOf(Target.Here), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-          val choice = Labels.choice(model.choiceOf(Target.Here))
-          Text(if (own) choice else "$choice · same as other networks", maxLines = 1, overflow = TextOverflow.Ellipsis)
-        },
-        trailingContent = { Chevron() },
-      )
-      ListItem(
-        selected = false,
-        onClick = onNetworks,
-        modifier = Modifier.focusRequester(networks).onTap(onNetworks),
-        headlineContent = { Text("Networks") },
-        supportingContent = {
-          Text(
-            (if (config.rules.isEmpty()) "No saved network" else "${config.rules.size} saved") + " · Others: ${Labels.choice(config.other)}",
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-          )
-        },
+        supportingContent = { Text(Labels.choice(model.choiceOf(Target.Here)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         trailingContent = { Chevron() },
       )
       ListItem(
@@ -157,17 +135,14 @@ fun HomeScreen(
         },
         trailingContent = { Chevron() },
       )
-      if (model.wifiNameHidden) {
-        ListItem(
-          selected = false,
-          onClick = onWifiNames,
-          modifier = Modifier.focusRequester(wifi).onTap(onWifiNames),
-          headlineContent = { Text("Recognize Wi-Fi by name") },
-          supportingContent = { Text("Android shows Wi-Fi names only with the Location permission; without it, networks are told apart by their router", maxLines = 2, overflow = TextOverflow.Ellipsis) },
-          trailingContent = { Chevron() },
-        )
-      }
-      DetectedCard(model)
+      ListItem(
+        selected = false,
+        onClick = onAdvanced,
+        modifier = Modifier.focusRequester(advanced).onTap(onAdvanced),
+        headlineContent = { Text("Advanced") },
+        supportingContent = { Text("A DNS per network, what this network offers", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        trailingContent = { Chevron() },
+      )
     }
   }
 
@@ -217,7 +192,7 @@ fun Chevron() {
 
 /** What the network offers, and what the current choice does with it. Information only: not focusable. */
 @Composable
-private fun DetectedCard(model: AppModel) {
+fun DetectedCard(model: AppModel) {
   val network = model.network
   Surface(
     modifier = Modifier.fillMaxWidth(),

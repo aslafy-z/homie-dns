@@ -48,7 +48,7 @@ Homie DNS fixes that with one choice: **Router, IPv4 only** uses the DHCP server
   - Router, IPv4 only (DHCP), or Router, all servers, read live from the network.
   - Cloudflare, Quad9, AdGuard, each over standard DNS, DNS-over-TLS or DNS-over-HTTPS.
   - Your own: an IPv4 address typed with the arrows or the remote's digit keys, or with the keyboard: an IPv6 address, a DNS-over-TLS hostname, a DNS-over-HTTPS URL.
-- **One DNS per network**: each network you save keeps its own choice (home goes to your home lab, elsewhere stays as the network sets it). Networks are recognized by Wi-Fi name when you allow it, otherwise by their router's address; wired networks as Ethernet. An "Other networks" entry covers the rest, and leaves their DNS as is unless you pick something.
+- **One DNS per network** (under Advanced): each network you save keeps its own choice (home goes to your home lab, elsewhere stays as the network sets it). Networks are recognized by Wi-Fi name when you allow it, otherwise by their router's address; wired networks as Ethernet. Every other network uses the common choice; pick "As the network sets it" there to leave them alone.
 - **Recent queries**: the last 100 lookups, their answer records, time and latency; kept in memory only, never on disk, and cleared with one button.
 - **Phones and tablets too**: the same app works by touch, in one column on a narrow screen.
 - No blocklists: filtering, if you want it, is the DNS server's job.
