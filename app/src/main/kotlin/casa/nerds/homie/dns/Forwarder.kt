@@ -27,7 +27,8 @@ class Forwarder(private val log: QueryLog, private val upstream: () -> Upstream?
         }
       // NXDOMAIN is an answer; SERVFAIL, REFUSED and the rest mean the server did not help.
       val ok = answer != null && DnsMessage.rcode(answer).let { it == DnsMessage.NOERROR || it == DnsMessage.NXDOMAIN }
-      log.add(QueryEntry(clock(), q.name, DnsMessage.typeName(q.type), outcome, ok, ms, answer?.let { DnsMessage.answers(it) }.orEmpty()))
+      val refused = result.exceptionOrNull()?.let(Refusal::isRefused) == true
+      log.add(QueryEntry(clock(), q.name, DnsMessage.typeName(q.type), outcome, ok, ms, answer?.let { DnsMessage.answers(it) }.orEmpty()), refused)
     }
     return result.getOrElse { DnsMessage.servfail(query) }
   }

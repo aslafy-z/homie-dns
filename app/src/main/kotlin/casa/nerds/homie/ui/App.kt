@@ -62,7 +62,7 @@ private class Entry(val screen: Screen) {
 }
 
 @Composable
-fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit) {
+fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAppSettings: () -> Unit) {
   var stack by remember { mutableStateOf(listOf(Entry(Screen.Home))) }
   fun push(s: Screen) {
     stack = stack + Entry(s)
@@ -94,6 +94,7 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit) {
                   model = model,
                   slot = top.focus,
                   onToggle = { if (model.running) model.turnOff() else requestOn() },
+                  onFix = openAppSettings,
                   onPicker = { push(Screen.Picker(Target.Here)) },
                   onRecent = { push(Screen.Recent) },
                   onAdvanced = { push(Screen.Advanced) },

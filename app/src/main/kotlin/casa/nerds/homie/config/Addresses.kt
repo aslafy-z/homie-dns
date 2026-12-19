@@ -23,6 +23,19 @@ object Addresses {
   /** A literal address as an [InetAddress], or null; never a DNS lookup. */
   fun literal(s: String): InetAddress? = if (isIp(s)) InetAddress.getByName(s) else null
 
+  /**
+   * Whether [a] is on what Android calls the local network: the private IPv4 ranges (RFC 1918),
+   * link-local addresses and IPv6 unique local ones. Carrier-grade NAT (100.64.0.0/10) and the
+   * loopback are not.
+   */
+  fun isLocal(a: InetAddress): Boolean {
+    val b = a.address
+    val x = b[0].toInt() and 0xff
+    val y = b[1].toInt() and 0xff
+    return if (b.size == 4) x == 10 || (x == 172 && y in 16..31) || (x == 192 && y == 168) || (x == 169 && y == 254)
+    else (x and 0xfe) == 0xfc || (x == 0xfe && (y and 0xc0) == 0x80)
+  }
+
   fun isHostname(s: String): Boolean {
     if (s.length !in 4..253 || '.' !in s || s.startsWith('.') || s.endsWith('.')) return false
     return s.split('.').all { label ->

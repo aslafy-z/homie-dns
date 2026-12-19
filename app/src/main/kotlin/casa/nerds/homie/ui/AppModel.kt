@@ -47,7 +47,7 @@ class AppModel(private val app: Context) {
 
   /** What the home screen shows: the tunnel's state, or why there is none. */
   val phase: Phase
-    get() = Phase.of(status.state, config.halt, declined)
+    get() = Phase.of(status.state, config.halt, declined, status.block)
 
   /** The tunnel is up or coming up, whether or not it has somewhere to forward to. */
   val running: Boolean

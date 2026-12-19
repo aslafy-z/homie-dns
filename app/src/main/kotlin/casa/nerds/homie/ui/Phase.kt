@@ -1,6 +1,7 @@
 package casa.nerds.homie.ui
 
 import casa.nerds.homie.config.Halt
+import casa.nerds.homie.dns.Block
 import casa.nerds.homie.vpn.State
 
 /**
@@ -27,17 +28,20 @@ enum class Phase {
   OFFLINE,
 
   /** The tunnel is up and the choice gives no DNS server on this network. */
-  TROUBLE;
+  TROUBLE,
+
+  /** The tunnel is up and Android refuses the sockets the lookups are forwarded from. */
+  BLOCKED;
 
   /** Something the user should read: shown in amber. */
   val warns: Boolean
     get() = this != OFF && this != STARTING && this != ON
 
   companion object {
-    fun of(state: State, halt: Halt, declined: Boolean): Phase =
+    fun of(state: State, halt: Halt, declined: Boolean, block: Block = Block.NONE): Phase =
       when (state) {
         State.STARTING -> STARTING
-        State.ON -> ON
+        State.ON -> if (block == Block.NONE) ON else BLOCKED
         State.OFFLINE -> OFFLINE
         State.ERROR -> TROUBLE
         State.OFF ->

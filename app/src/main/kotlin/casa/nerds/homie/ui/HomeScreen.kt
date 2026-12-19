@@ -30,7 +30,7 @@ import androidx.tv.material3.Text
 import casa.nerds.homie.update.UpdateState
 
 /** The controls of the home screen, as the focus remembers them. */
-enum class Home { SWITCH, DNS, RECENT, ADVANCED, UPDATE }
+enum class Home { SWITCH, FIX, DNS, RECENT, ADVANCED, UPDATE }
 
 /**
  * The home screen: the switch, its state and where the system's DNS goes on one side, the rows
@@ -39,7 +39,7 @@ enum class Home { SWITCH, DNS, RECENT, ADVANCED, UPDATE }
  * system shows its "VPN is connected" toast there (about 300 x 110 dp) and it swallows key presses.
  */
 @Composable
-fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onPicker: () -> Unit, onRecent: () -> Unit, onAdvanced: () -> Unit) {
+fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onFix: () -> Unit, onPicker: () -> Unit, onRecent: () -> Unit, onAdvanced: () -> Unit) {
   val layout = LocalLayout.current
   val type = layout.type
   val status = model.status
@@ -48,7 +48,12 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onPicker:
   val switch = remember { FocusRequester() }
   val dns = remember { FocusRequester() }
   val advanced = remember { FocusRequester() }
-  val start = remember { slot.start(Home.SWITCH, Home.entries.filter { it != Home.UPDATE || ready }).let { if (slot.key == Home.UPDATE && !ready) Home.ADVANCED else it } }
+  val blocked = phase == Phase.BLOCKED
+  val start =
+    remember {
+      val shown = Home.entries.filter { (it != Home.UPDATE || ready) && (it != Home.FIX || blocked) }
+      if (slot.key == Home.UPDATE && !ready) Home.ADVANCED else slot.start(Home.SWITCH, shown)
+    }
   // The update row goes away once the install starts: the focus it had moves to the row above it.
   LaunchedEffect(ready) { if (!ready && slot.key == Home.UPDATE) advanced.requestFocus() }
 
@@ -61,7 +66,7 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onPicker:
       color =
         when {
           phase == Phase.ON -> Palette.mintLight
-          phase == Phase.OFFLINE || phase == Phase.TROUBLE -> Palette.warning
+          phase == Phase.OFFLINE || phase == Phase.TROUBLE || phase == Phase.BLOCKED -> Palette.warning
           else -> Palette.text
         },
       modifier = modifier,
@@ -74,15 +79,17 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onPicker:
       when (phase) {
         Phase.ON -> Bead.ON
         Phase.STARTING -> Bead.STARTING
-        Phase.OFFLINE, Phase.TROUBLE -> Bead.WARNING
+        Phase.OFFLINE, Phase.TROUBLE, Phase.BLOCKED -> Bead.WARNING
         else -> Bead.OFF
       }
     PowerSwitch(bead, Labels.state(phase), onToggle, modifier.slot(slot, Home.SWITCH, start == Home.SWITCH, switch), width = if (layout.wide) 148.dp else 124.dp)
   }
 
   @Composable
-  fun Destination() {
-    Text(Labels.explain(phase, model.device, status.message), style = type.text, color = if (phase.warns) Palette.warning else Palette.secondary, maxLines = 4, overflow = TextOverflow.Ellipsis)
+  fun Destination(toRows: Modifier = Modifier) {
+    Text(Labels.explain(phase, model.device, status.message, status.block), style = type.text, color = if (phase.warns) Palette.warning else Palette.secondary, maxLines = 5, overflow = TextOverflow.Ellipsis)
+    // The warning comes with the way out of it: the Android setting that lifts the restriction.
+    if (blocked) PillButton(Labels.fix(status.block), onFix, toRows.padding(top = 16.dp).slot(slot, Home.FIX, start == Home.FIX))
     if (phase != Phase.ON) return
     val (name, rest) = Labels.destination(status.upstream)
     Spacer(Modifier.height(6.dp))
@@ -156,13 +163,19 @@ fun HomeScreen(model: AppModel, slot: FocusSlot, onToggle: () -> Unit, onPicker:
           Brand()
           Spacer(Modifier.height(78.dp))
           Row(Modifier.padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Up and Down have nowhere to go from the switch; Right goes to the first row.
-            Switch(Modifier.focusProperties { right = dns; up = FocusRequester.Cancel; down = FocusRequester.Cancel })
+            // Right goes to the first row; Up has nowhere to go, nor Down unless a warning has a button.
+            Switch(
+              Modifier.focusProperties {
+                right = dns
+                up = FocusRequester.Cancel
+                if (!blocked) down = FocusRequester.Cancel
+              }
+            )
             Spacer(Modifier.width(26.dp))
             Word()
           }
           Spacer(Modifier.height(34.dp))
-          Column(Modifier.padding(start = 4.dp)) { Destination() }
+          Column(Modifier.padding(start = 4.dp)) { Destination(Modifier.focusProperties { right = dns }) }
         }
         Column(
           Modifier.weight(1f).fillMaxHeight().padding(top = 94.dp, end = 10.dp).verticalScroll(rememberScrollState()),

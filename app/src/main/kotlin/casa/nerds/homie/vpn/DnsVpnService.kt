@@ -1,6 +1,7 @@
 package casa.nerds.homie.vpn
 
 import casa.nerds.homie.dns.quietly
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -30,9 +31,11 @@ import casa.nerds.homie.config.ConfigStore
 import casa.nerds.homie.config.Halt
 import casa.nerds.homie.config.Plan
 import casa.nerds.homie.config.Planner
+import casa.nerds.homie.dns.Block
 import casa.nerds.homie.dns.Forwarder
 import casa.nerds.homie.dns.IpPacket
 import casa.nerds.homie.dns.QueryLog
+import casa.nerds.homie.dns.Refusal
 import casa.nerds.homie.dns.Upstream
 import casa.nerds.homie.net.AndroidNet
 import casa.nerds.homie.net.NetworkWatcher
@@ -69,6 +72,7 @@ class DnsVpnService : VpnService() {
   private var message = ""
   private var label = ""
   private var scope = ""
+  private var local = false
   private var noticed = ""
 
   private val clients = mutableListOf<Messenger>()
@@ -172,6 +176,8 @@ class DnsVpnService : VpnService() {
     val rule = config.ruleFor(u?.info)
     val plan = if (u == null) Plan.Unavailable("No network connection") else Planner.plan(config.choiceFor(u.info), u.dns)
     scope = rule?.label.orEmpty()
+    local = plan.local
+    log.forgive()
     val old = upstream
     upstream = u?.let { plan.upstream(AndroidNet(it.network)) }
     old?.close()
@@ -257,14 +263,21 @@ class DnsVpnService : VpnService() {
     super.onDestroy()
   }
 
-  private fun notice() = Status(state, message).notice
+  /** Why the latest queries were refused by the system, if they were. */
+  private fun block(): Block {
+    val allowed = Build.VERSION.SDK_INT < 37 || checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
+    return Refusal.cause(log.refused, local, allowed)
+  }
 
-  private fun status() = Status(state, message, label, log.total, log.failed, log.recent(), scope)
+  private fun notice() = Status(state, message, block = block()).notice
+
+  private fun status() = Status(state, message, label, log.total, log.failed, log.recent(), scope, block())
 
   private fun schedulePush() {
     if (pushPending.compareAndSet(false, true)) {
       main.postDelayed({
         pushPending.set(false)
+        showNotice()
         push()
       }, PUSH_DELAY_MS)
     }

@@ -26,13 +26,30 @@ class QueryLog(private val capacity: Int = 100) {
 
   private var last = 0L
 
+  /** Whether each of the last [Refusal.WINDOW] queries was refused by the system, the newest last. */
+  private val refusals = ArrayDeque<Boolean>()
+
+  /**
+   * Android refuses the forwarder's sockets: enough of the latest queries failed that way. One
+   * banner says it, instead of leaving a list of identical failed rows as the only sign.
+   */
+  val refused: Boolean
+    @Synchronized get() = refusals.count { it } >= Refusal.THRESHOLD
+
+  /** Records [e]; [refused] when the system, not the server, made it fail. */
   @Synchronized
-  fun add(e: QueryEntry) {
+  fun add(e: QueryEntry, refused: Boolean = false) {
     entries.addFirst(e.copy(id = ++last))
     while (entries.size > capacity) entries.removeLast()
     total++
     if (!e.ok) failed++
+    refusals.addLast(refused)
+    while (refusals.size > Refusal.WINDOW) refusals.removeFirst()
   }
+
+  /** Starts the verdict on refusals over: the choice, the network or a permission changed. */
+  @Synchronized
+  fun forgive() = refusals.clear()
 
   @Synchronized
   fun recent(): List<QueryEntry> = entries.toList()
@@ -40,6 +57,7 @@ class QueryLog(private val capacity: Int = 100) {
   @Synchronized
   fun clear() {
     entries.clear()
+    refusals.clear()
     total = 0
     failed = 0
   }

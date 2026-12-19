@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
               WifiNames.NOT_ON_WIFI -> Unit
             }
           },
+          openAppSettings = { openSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) },
         )
       }
     }

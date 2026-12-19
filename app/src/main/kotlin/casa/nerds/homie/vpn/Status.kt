@@ -1,5 +1,6 @@
 package casa.nerds.homie.vpn
 
+import casa.nerds.homie.dns.Block
 import casa.nerds.homie.dns.QueryEntry
 
 /** What the tunnel is doing. Whether the user wants it on is in the saved choice, not here. */
@@ -32,10 +33,12 @@ data class Status(
   val recent: List<QueryEntry> = emptyList(),
   /** The saved network whose entry applies, or empty when the common one does. */
   val scope: String = "",
+  /** Why Android refuses the forwarder's sockets, when the latest queries failed that way. */
+  val block: Block = Block.NONE,
 ) {
   fun encode(): String =
     buildString {
-      row(state.name, message, upstream, queries.toString(), failures.toString(), scope)
+      row(state.name, message, upstream, queries.toString(), failures.toString(), scope, block.name)
       for (e in recent) row(e.atMillis.toString(), e.name, e.type, e.outcome, if (e.ok) "1" else "0", e.millis.toString(), e.answers.joinToString(SEP), e.id.toString())
     }
 
@@ -50,7 +53,7 @@ data class Status(
       when (state) {
         State.OFF -> "DNS forwarding is off"
         State.STARTING -> "Starting DNS forwarding…"
-        State.ON -> "DNS forwarding is on"
+        State.ON -> if (block == Block.NONE) "DNS forwarding is on" else "Android is blocking HomieDNS's network access"
         State.OFFLINE -> "No network · DNS forwarding will resume"
         State.ERROR -> message.ifEmpty { "DNS forwarding needs attention" }
       }
@@ -61,7 +64,7 @@ data class Status(
 
     fun decode(text: String): Status {
       val rows = text.lines().filter { it.isNotEmpty() }.map { it.split('\t') }
-      val head = rows.firstOrNull()?.takeIf { it.size == 6 } ?: return Status()
+      val head = rows.firstOrNull()?.takeIf { it.size == 7 } ?: return Status()
       return Status(
         state = State.entries.firstOrNull { it.name == head[0] } ?: State.OFF,
         message = head[1],
@@ -73,6 +76,7 @@ data class Status(
             QueryEntry(it[0].toLongOrNull() ?: 0, it[1], it[2], it[3], it[4] == "1", it[5].toIntOrNull() ?: 0, it[6].split(SEP).filter(String::isNotEmpty), it[7].toLongOrNull() ?: 0)
           },
         scope = head[5],
+        block = Block.entries.firstOrNull { it.name == head[6] } ?: Block.NONE,
       )
     }
   }

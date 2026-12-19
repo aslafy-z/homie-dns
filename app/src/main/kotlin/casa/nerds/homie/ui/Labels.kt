@@ -5,6 +5,7 @@ import casa.nerds.homie.config.Detected
 import casa.nerds.homie.config.Mode
 import casa.nerds.homie.config.Presets
 import casa.nerds.homie.config.Protocol
+import casa.nerds.homie.dns.Block
 import casa.nerds.homie.update.UpdateState
 
 /** How a choice reads on screen. */
@@ -27,7 +28,7 @@ object Labels {
       Phase.ON -> "On"
       Phase.STARTING -> "Starting"
       Phase.OFFLINE -> "No network"
-      Phase.TROUBLE -> "Needs attention"
+      Phase.TROUBLE, Phase.BLOCKED -> "Needs attention"
       Phase.OFF, Phase.DECLINED, Phase.NO_CONSENT, Phase.REVOKED -> "Off"
     }
 
@@ -36,8 +37,12 @@ object Labels {
    * DNS only: an app that resolves names itself, over its own HTTPS, does not go through it.
    * [message] is the VPN process's reason when the choice gives no server.
    */
-  fun explain(p: Phase, device: String, message: String): String =
+  fun explain(p: Phase, device: String, message: String, block: Block = Block.NONE): String =
     when (p) {
+      Phase.BLOCKED ->
+        "Android is blocking HomieDNS's network access. " +
+          if (block == Block.LOCAL_NETWORK) "Allow access to the local network, where this DNS server is." else "Allow it to run and use data in the background."
+
       Phase.ON -> "This $device's system DNS goes to"
       Phase.STARTING -> "Setting up DNS forwarding."
       Phase.OFF -> "This $device uses the DNS servers provided by its network."
@@ -47,6 +52,9 @@ object Labels {
       Phase.OFFLINE -> "Reconnect to Wi-Fi or Ethernet. DNS forwarding will resume."
       Phase.TROUBLE -> "${message.ifEmpty { "No DNS server to forward to" }}. Choose a different DNS server."
     }
+
+  /** The button under the warning that Android blocks the forwarder: what it opens. */
+  fun fix(block: Block): String = if (block == Block.LOCAL_NETWORK) "Allow local network" else "Open Android settings"
 
   /**
    * Where queries go, for the home screen: a short one stays whole; a longer one gives its name,

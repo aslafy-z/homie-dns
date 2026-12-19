@@ -24,6 +24,15 @@ sealed interface Plan {
 
   data class Unavailable(override val label: String) : Plan
 
+  /** Whether it forwards to an address of the local network, as far as the plan knows the addresses. */
+  val local: Boolean
+    get() =
+      when (this) {
+        is Plain -> servers.any(Addresses::isLocal)
+        is Tls -> addresses.orEmpty().any(Addresses::isLocal)
+        is Https, is Unavailable -> false
+      }
+
   fun upstream(net: Net): Upstream? =
     when (this) {
       is Plain -> UdpUpstream(servers.map { InetSocketAddress(it, 53) }, net)
