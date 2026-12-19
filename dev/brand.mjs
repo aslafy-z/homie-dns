@@ -9,6 +9,11 @@ function write(path, data) {
   mkdirSync(dirname(path), {recursive: true})
   writeFileSync(path, data + '\n')
 }
+// docs/icon.png shows the central 68 units of the canvas. A launcher shows the central 72 dp of
+// the adaptive layers, so they are zoomed around the centre to frame the mark like the PNG.
+// The zoomed mark reaches 32.9 dp from the centre, inside the 33 dp safe zone radius.
+const tile = 68
+const zoom = +(72 / tile).toFixed(5)
 const background = [['M0 0H108V108H0Z', [20,15,86,94], ['#08635B','#003934','#001F20']]]
 // Back fold, left ribbon, return, terminal bead.
 const mark = [
@@ -20,9 +25,12 @@ const mark = [
     [49,54,54,78], ['#6AFFCF','#02E5A1','#00B37F']],
   ['M63 58A5 5 0 1 1 53 58A5 5 0 1 1 63 58Z', [56,55,60,62], ['#FAFF89','#DFFF29','#B5F000']]
 ]
-const mono = [['M34 73V51L54 34L74 51V74H46V58H58', null, [], 7],
+const mono = [['M34 73V51L54 34L74 51V68.5Q74 74 68.5 74H46V58H58', null, [], 7],
               ['M63 58A5 5 0 1 1 53 58A5 5 0 1 1 63 58Z', null, ['#FFFFFF']]]
 function vector(name, paths, size=108, viewport=108) {
+  const group = viewport===108
+    ? '  <group android:pivotX="54" android:pivotY="54" android:scaleX="'+zoom+'" android:scaleY="'+zoom+'">'
+    : '  <group android:translateX="-25" android:translateY="-25">'
   const body = paths.map(([d,xy,colors,w]) => {
     const path = '  <path android:pathData="'+d+'"'
     if(w) return path+' android:strokeColor="#FFFFFF" android:strokeWidth="'+w+'" android:strokeLineCap="round" android:strokeLineJoin="round"/>'
@@ -37,7 +45,7 @@ function vector(name, paths, size=108, viewport=108) {
     '<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"',
     '  android:width="'+size+'dp" android:height="'+size+'dp"',
     '  android:viewportWidth="'+viewport+'" android:viewportHeight="'+viewport+'">',
-    ...(viewport===108 ? body : ['  <group android:translateX="-25" android:translateY="-25">', ...body,'  </group>']),
+    group, ...body, '  </group>',
     '</vector>'].join('\n'))
 }
 vector('ic_launcher_background',background)
@@ -65,7 +73,7 @@ function svg(name,box,content) {
 }
 const glyph=paths(mark,'m')
 svg('mark','28 28 52 52',glyph)
-svg('icon','20 20 68 68',paths(background,'bg')+glyph)
+svg('icon',[54-tile/2,54-tile/2,tile,tile].join(' '),paths(background,'bg')+glyph)
 svg('tv','0 0 320 180',`<g transform="scale(3 1.7)">${paths(background,'bg')}</g>
 <g transform="translate(-33 -18) scale(2)">${glyph}</g>
 <text x="144" y="91" fill="#F2FFFC" font-family="Inter" font-weight="700" font-size="46" letter-spacing="-2">Homie</text>
@@ -83,12 +91,13 @@ svg('feature','0 0 1024 500',`<g transform="scale(10 5)">${paths(background,'bg'
 <text x="425" y="249" fill="#F2FFFC" font-family="Inter" font-weight="700" font-size="136" letter-spacing="-6">Homie</text>
 <text x="432" y="367" fill="#64FBC6" font-family="Inter" font-weight="700" font-size="94" letter-spacing="12">DNS</text>`)
 png('feature',1024,brand+'/feature.png')
+const zoomed = content => `<g transform="translate(54 54) scale(${zoom}) translate(-54 -54)">${content}</g>`
 svg('preview','0 0 360 112',`<rect width="360" height="112" fill="#16232B"/>
 <clipPath id="round"><circle cx="54" cy="54" r="36"/></clipPath>
 <clipPath id="square"><rect x="18" y="18" width="72" height="72" rx="17"/></clipPath>
-<g transform="translate(0 2)" clip-path="url(#round)">${paths(background,'r')}${glyph}</g>
-<g transform="translate(84 2)" clip-path="url(#square)">${paths(background,'s')}${paths(mark,'q')}</g>
-<g transform="translate(168 2)"><circle cx="54" cy="54" r="36" fill="#236759"/>${paths(mono,'a')}</g>
-<g transform="translate(265 20) scale(.666667)" clip-path="url(#round)">${paths(background,'t')}${paths(mark,'u')}</g>
+<g transform="translate(0 2)" clip-path="url(#round)">${zoomed(paths(background,'r')+glyph)}</g>
+<g transform="translate(84 2)" clip-path="url(#square)">${zoomed(paths(background,'s')+paths(mark,'q'))}</g>
+<g transform="translate(168 2)"><circle cx="54" cy="54" r="36" fill="#236759"/>${zoomed(paths(mono,'a'))}</g>
+<g transform="translate(265 20) scale(.666667)" clip-path="url(#round)">${zoomed(paths(background,'t')+paths(mark,'u'))}</g>
 <g transform="translate(321 34) scale(.41)">${paths(mono,'b')}</g>`)
 png('preview',360,brand+'/preview.png')

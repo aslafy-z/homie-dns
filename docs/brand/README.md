@@ -10,7 +10,7 @@ These are mask simulations, not device screenshots. Android supplies the actual 
 
 ## App resources
 
-- [Adaptive icon](../../app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml) for API 26 and later. Both manifest icon attributes use this resource. The 108 dp foreground and background are separate gradient vectors. The app does not support pre-26 devices.
+- [Adaptive icon](../../app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml) for API 26 and later. Both manifest icon attributes use this resource. The 108 dp foreground and background are separate gradient vectors. Both are zoomed by 72/68 around the center, so the 72 dp a launcher shows frames the mark like the [512 x 512 icon](../icon.png), which shows the central 68 units of the canvas. The zoomed mark stays inside the 66 dp safe zone. The app does not support pre-26 devices.
 - [Themed icon](../../app/src/main/res/mipmap-anydpi-v33/ic_launcher.xml) adds a monochrome layer on API 33 and later.
 - [VPN notification](../../app/src/main/res/drawable/ic_notification.xml) uses a 24 dp alpha mask. The system supplies its color.
 - [TV banner](../../app/src/main/res/drawable-xhdpi/banner.png) is 320 x 180 with the English app name embedded. Add localized banners if the app name is translated.
