@@ -107,6 +107,7 @@ The VPN runs in its own small process; the screen's process exits as soon as you
 | VPN (asked by Android once) | to carry the device's DNS lookups; nothing else is routed into the tunnel |
 | Location (optional) | Android shows Wi-Fi names only to apps allowed to use the location; Homie DNS reads the name to tell networks apart and nothing else. Without it, networks are recognized by their router's address. |
 | Run at startup, foreground service | to come back on after a reboot or an update |
+| Nearby devices: local network (Android 17 and later) | to reach a DNS server on your own network, such as your router or a home lab resolver; Android refuses those connections otherwise |
 | Install apps | to install its own updates; it only ever installs APKs from this repository's releases that match their published SHA-256 |
 
 ## Limits
