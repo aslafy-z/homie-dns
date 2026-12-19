@@ -137,6 +137,10 @@ Without the secrets the release job stops before building, rather than publishin
 - With the system's Private DNS set to automatic, Android also tries DNS-over-TLS to the virtual server, fails, and keeps using plain DNS through the tunnel. Lookups are unaffected.
 - One VPN at a time: Homie DNS cannot run beside a traffic VPN app.
 
+## Artwork
+
+[Android icons, TV banners, editable sources and concept boards](docs/brand/README.md)
+
 ## Credits
 
 Written as a TV-first replacement for [personalDNSfilter](https://github.com/IngoZenz/personaldnsfilter) (GPL-2.0), whose DNS-only VPN approach it follows. No code was taken from it.
