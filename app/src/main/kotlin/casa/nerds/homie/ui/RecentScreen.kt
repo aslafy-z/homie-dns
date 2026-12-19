@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -66,6 +69,7 @@ import casa.nerds.homie.dns.QueryEntry
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 // The columns of the table, and the room a row keeps at each end; the name takes what is left.
@@ -382,6 +386,26 @@ private fun ClearButton(onClick: () -> Unit, pill: Boolean, modifier: Modifier =
   }
 }
 
+/**
+ * Scrolls the list just enough to show a row that was opened, records included: only when the
+ * press opens it, never when the row comes back on screen already open.
+ */
+private class Reveal(val requester: BringIntoViewRequester, private val scope: CoroutineScope) {
+  operator fun invoke() {
+    scope.launch {
+      // The records are laid out in the next frame.
+      withFrameNanos {}
+      requester.bringIntoView()
+    }
+  }
+}
+
+@Composable
+private fun rememberReveal(): Reveal {
+  val scope = rememberCoroutineScope()
+  return remember { Reveal(BringIntoViewRequester(), scope) }
+}
+
 /** What a lookup gave, in the row's Result column: the server's word, or a failure in a word after its mark. */
 @Composable
 private fun Result(e: QueryEntry, focus: Float, modifier: Modifier = Modifier) {
@@ -414,13 +438,17 @@ private fun TableRow(e: QueryEntry, time: String, open: Boolean, page: Int, onPa
       e.id % 2 == 0L -> Palette.surface
       else -> Color.Transparent
     }
-  Column(modifier.fillMaxWidth().drawBehind { surface(base, 0f, RADIUS) }) {
+  val reveal = rememberReveal()
+  Column(modifier.fillMaxWidth().bringIntoViewRequester(reveal.requester).drawBehind { surface(base, 0f, RADIUS) }) {
     Row(
       header
         .fillMaxWidth()
         .heightIn(min = 60.dp)
         .drawBehind { surface(Color.Transparent, focus, RADIUS) }
-        .press(held, onClick = onClick)
+        .press(held) {
+          onClick()
+          if (!open) reveal()
+        }
         .semantics { stateDescription = if (open) "Open" else "Closed" }
         .padding(horizontal = EDGE, vertical = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
@@ -481,8 +509,9 @@ private fun CompactRow(e: QueryEntry, time: String, open: Boolean, rule: Boolean
   val held = remember { mutableStateOf(false) }
   val focus by animateFloatAsState(if (held.value) 1f else 0f, motion(Motion.FOCUS), label = "focus")
   val tone = Tone(focus)
+  val reveal = rememberReveal()
   Column(
-    modifier.fillMaxWidth().drawBehind {
+    modifier.fillMaxWidth().bringIntoViewRequester(reveal.requester).drawBehind {
       if (rule) drawRect(Palette.line, Offset(INSET.toPx(), 0f), Size(size.width - 2 * INSET.toPx(), 1.dp.toPx()))
       if (open) surface(Palette.elevated, 0f, RADIUS)
     }
@@ -492,7 +521,10 @@ private fun CompactRow(e: QueryEntry, time: String, open: Boolean, rule: Boolean
         .fillMaxWidth()
         .heightIn(min = 61.dp)
         .drawBehind { surface(Color.Transparent, focus, RADIUS) }
-        .press(held, onClick = onClick)
+        .press(held) {
+          onClick()
+          if (!open) reveal()
+        }
         .semantics { stateDescription = if (open) "Open" else "Closed" }
         .padding(start = INSET, end = INSET, top = 6.dp, bottom = 5.dp)
     ) {
