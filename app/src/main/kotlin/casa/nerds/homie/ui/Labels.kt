@@ -7,6 +7,7 @@ import casa.nerds.homie.config.Presets
 import casa.nerds.homie.config.Protocol
 import casa.nerds.homie.dns.Block
 import casa.nerds.homie.update.UpdateState
+import java.util.Locale
 
 /** How a choice reads on screen. */
 object Labels {
@@ -95,4 +96,46 @@ object Labels {
   }
 
   fun count(n: Int, one: String, many: String = one + "s") = if (n == 1) "1 $one" else "$n $many"
+
+  /**
+   * A lookup's result in a word or two, for a closed row: "Timeout" for "failed: Poll timed out",
+   * the errno of a socket the system refused or could not open ("EPERM"), a short reason as it
+   * is, else "Failed". What the server said ("2 answers", "NXDOMAIN", "SERVFAIL") stays whole.
+   * The open row shows the whole text.
+   */
+  fun outcome(outcome: String): String {
+    if (!outcome.startsWith(FAILED)) return outcome
+    val why = outcome.removePrefix(FAILED)
+    val errno = why.split(' ', ':', '(', ')').firstOrNull { it.length >= 4 && it[0] == 'E' && it.all { c -> c in 'A'..'Z' } }
+    return when {
+      errno == "ETIMEDOUT" -> "Timeout"
+      errno != null -> errno
+      why.contains("timed out", ignoreCase = true) || why.contains("timeout", ignoreCase = true) -> "Timeout"
+      why.isNotEmpty() && why.length <= 10 -> why.replaceFirstChar { it.uppercase() }
+      else -> "Failed"
+    }
+  }
+
+  /** How long a lookup took: "4 ms", "2,000 ms". */
+  fun millis(ms: Int): String = String.format(Locale.US, "%,d ms", ms)
+
+  /**
+   * A count on a line of counters: every digit up to 9,999, then rounded down ("12.3k", "450k",
+   * "1.2M"), so a line keeps its width after months of queries.
+   */
+  fun compact(n: Long): String {
+    fun tenths(n: Long, unit: Long, suffix: String): String {
+      val t = n / (unit / 10)
+      return if (t % 10 == 0L) "${t / 10}$suffix" else "${t / 10}.${t % 10}$suffix"
+    }
+    return when {
+      n < 10_000 -> String.format(Locale.US, "%,d", n)
+      n < 100_000 -> tenths(n, 1_000, "k")
+      n < 1_000_000 -> "${n / 1_000}k"
+      n < 100_000_000 -> tenths(n, 1_000_000, "M")
+      else -> String.format(Locale.US, "%,dM", n / 1_000_000)
+    }
+  }
+
+  private const val FAILED = "failed: "
 }
