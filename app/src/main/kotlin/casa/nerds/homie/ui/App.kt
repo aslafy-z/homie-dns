@@ -246,7 +246,8 @@ fun App(model: AppModel, requestOn: () -> Unit, askWifiNames: () -> Unit, openAp
                   TextEntryScreen(
                     ask = Ask.of(s.kind),
                     initial = s.initial,
-                    selectAll = s.kind == MatchKind.WIFI,
+                    // Typing replaces the suggested name or router; OK keeps it.
+                    selectAll = true,
                     action = "Next",
                     onBack = ::pop,
                     onSave = { entered(s.kind, it) },

@@ -259,15 +259,15 @@ fun AddNetworkScreen(model: AppModel, slot: FocusSlot, onBack: () -> Unit, onKin
   val wired = model.config.indexOf(MatchKind.ETHERNET, "") < 0
   val kinds = listOfNotNull(MatchKind.WIFI, MatchKind.ROUTER, MatchKind.ETHERNET.takeIf { wired })
   val start = remember { slot.start(MatchKind.WIFI, kinds) }
-  // Android hides Wi-Fi names unless the app may use the location and names are on.
-  val names = model.config.wifiNames && model.locationAllowed
+  // Android shows Wi-Fi names only while names are on, the app may use the location and Location is on.
+  val names = model.config.wifiNames && model.locationAllowed && model.locationEnabled
   Page("Add a network", onBack, "Choose how to recognize it.") {
     Column(Modifier.padding(horizontal = if (layout.wide) 9.dp else 0.dp, vertical = if (layout.wide) 14.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(11.5.dp)) {
       ActionRow(
         "Wi-Fi name",
         { onKind(MatchKind.WIFI) },
         Modifier.slot(slot, MatchKind.WIFI, start == MatchKind.WIFI),
-        detail = if (names) "Any Wi-Fi network with this name" else "Works once Recognize Wi-Fi by name is on, under Advanced",
+        detail = if (names) "Any Wi-Fi network with this name" else "Android hides Wi-Fi names now: see Recognize Wi-Fi by name, under Advanced",
         detailColor = if (names) Palette.secondary else Palette.warning,
         glyph = Glyph.WIFI,
         trail = Trail.MORE,
