@@ -456,7 +456,9 @@ private fun TableRow(e: QueryEntry, time: String, open: Boolean, page: Int, onPa
       Text(e.type, style = type.label, color = tone.accent, maxLines = 1, modifier = Modifier.width(TYPE))
       Column(Modifier.weight(1f).padding(end = 10.dp)) {
         // A closed row keeps both ends of a long name; the open one shows all of it.
-        Text(if (open) Labels.wrapping(e.name) else e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 3 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
+        Selectable(open && !LocalLayout.current.tv) {
+          Text(if (open) Labels.wrapping(e.name) else e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 3 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
+        }
         Text(time, style = type.caption.copy(lineHeight = 22.sp), color = tone.detail, maxLines = 1)
       }
       Result(e, focus, Modifier.width(RESULT))
@@ -537,7 +539,11 @@ private fun CompactRow(e: QueryEntry, time: String, open: Boolean, rule: Boolean
         }
         Spacer(Modifier.width(9.dp))
         // A closed row keeps both ends of a long name; the open one shows all of it.
-        Text(if (open) Labels.wrapping(e.name) else e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 4 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis, modifier = Modifier.weight(1f))
+        Box(Modifier.weight(1f)) {
+          Selectable(open && !LocalLayout.current.tv) {
+            Text(if (open) Labels.wrapping(e.name) else e.name, style = type.text.copy(fontWeight = FontWeight.Bold, lineHeight = 26.sp), color = tone.title, maxLines = if (open) 4 else 1, overflow = if (open) TextOverflow.Ellipsis else TextOverflow.MiddleEllipsis)
+          }
+        }
         Spacer(Modifier.width(8.dp))
         Icon(if (open) Glyph.UP else Glyph.DOWN, tone.mark, Modifier.padding(top = 3.5.dp), size = CHEVRON)
       }
@@ -559,10 +565,15 @@ private fun CompactRow(e: QueryEntry, time: String, open: Boolean, rule: Boolean
  * The answer records of an open lookup as a small table: type, value and TTL, the [shown] ones.
  * With none to list it says what failed, in full, or that the answer had no record. [kind] is
  * the width of the type column, [gap] the room under each record; [ruled] parts the head from
- * the records.
+ * the records. Off a TV, a long press selects and copies them.
  */
 @Composable
 private fun Records(e: QueryEntry, shown: IntRange, kind: Dp, gap: Dp, ruled: Boolean) {
+  Selectable(!LocalLayout.current.tv) { Column { RecordLines(e, shown, kind, gap, ruled) } }
+}
+
+@Composable
+private fun RecordLines(e: QueryEntry, shown: IntRange, kind: Dp, gap: Dp, ruled: Boolean) {
   val type = LocalLayout.current.type
   if (e.answers.isEmpty()) {
     val whole = Labels.outcome(e.outcome) != e.outcome

@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -148,7 +149,9 @@ fun HomieTheme(content: @Composable () -> Unit) {
   val animated = remember { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f }
   // Lists move only when the focus would leave them, then show the next row's start.
   val keepInView = with(LocalDensity.current) { remember { KeepInView(peek = 32.dp.toPx()) } }
-  CompositionLocalProvider(LocalMotion provides animated, LocalBringIntoViewSpec provides keepInView) {
+  val system = LocalClipboard.current
+  val clipboard = remember(system) { PlainClipboard(system) }
+  CompositionLocalProvider(LocalMotion provides animated, LocalBringIntoViewSpec provides keepInView, LocalClipboard provides clipboard) {
     MaterialTheme(colorScheme = colors, content = content)
   }
 }

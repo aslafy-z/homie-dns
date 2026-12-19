@@ -5,6 +5,11 @@ import org.junit.Test
 
 class RecentTest {
   @Test
+  fun `a copied name or address has none of the break points it is drawn with`() {
+    for (text in listOf("acdcatm.outlook.mira.tm.svc.cloud.microsoft", "2001:db8::18", "192.0.2.1")) assertEquals(text, plain(Labels.wrapping(text)))
+  }
+
+  @Test
   fun `a failure reads in a word, and what the server said stays whole`() {
     assertEquals("Timeout", Labels.outcome("failed: Poll timed out"))
     assertEquals("Timeout", Labels.outcome("failed: timeout"))
