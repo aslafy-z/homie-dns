@@ -162,7 +162,7 @@ Dependencies are kept current by Renovate (`renovate.json`).
 
 ## Artwork
 
-[Android icons, TV banners, README pictures, editable sources and concept boards](docs/brand/README.md)
+[Android icons, TV banners, README pictures and editable sources](docs/brand/README.md)
 
 ## License
 

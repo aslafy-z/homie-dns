@@ -91,13 +91,3 @@ svg('feature','0 0 1024 500',`<g transform="scale(10 5)">${paths(background,'bg'
 <text x="425" y="249" fill="#F2FFFC" font-family="Inter" font-weight="700" font-size="136" letter-spacing="-6">Homie</text>
 <text x="432" y="367" fill="#64FBC6" font-family="Inter" font-weight="700" font-size="94" letter-spacing="12">DNS</text>`)
 png('feature',1024,brand+'/feature.png')
-const zoomed = content => `<g transform="translate(54 54) scale(${zoom}) translate(-54 -54)">${content}</g>`
-svg('preview','0 0 360 112',`<rect width="360" height="112" fill="#16232B"/>
-<clipPath id="round"><circle cx="54" cy="54" r="36"/></clipPath>
-<clipPath id="square"><rect x="18" y="18" width="72" height="72" rx="17"/></clipPath>
-<g transform="translate(0 2)" clip-path="url(#round)">${zoomed(paths(background,'r')+glyph)}</g>
-<g transform="translate(84 2)" clip-path="url(#square)">${zoomed(paths(background,'s')+paths(mark,'q'))}</g>
-<g transform="translate(168 2)"><circle cx="54" cy="54" r="36" fill="#236759"/>${zoomed(paths(mono,'a'))}</g>
-<g transform="translate(265 20) scale(.666667)" clip-path="url(#round)">${zoomed(paths(background,'t')+paths(mark,'u'))}</g>
-<g transform="translate(321 34) scale(.41)">${paths(mono,'b')}</g>`)
-png('preview',360,brand+'/preview.png')
