@@ -20,6 +20,13 @@ object Palette {
   val ok = Color(0xFF7EE7A8)
   val warn = Color(0xFFFFC46B)
   val error = Color(0xFFFF8A80)
+
+  // From the logo (dev/brand.mjs): its mint ribbon, the lime bead and the deep teal tile.
+  val mint = Color(0xFF04D899)
+  val mintDeep = Color(0xFF008F6C)
+  val mintLight = Color(0xFF64FBC6)
+  val lime = Color(0xFFDFFF29)
+  val teal = Color(0xFF08635B)
 }
 
 private val colors =

@@ -1,6 +1,18 @@
 package casa.nerds.homie.ui
 
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,8 +41,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.tv.material3.Button
-import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.ListItem
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
@@ -68,24 +78,33 @@ fun HomeScreen(
   @Composable
   fun StatusPane(modifier: Modifier) {
     Column(modifier) {
-      val (word, dot) =
-        when {
-          status.state == State.STARTING -> "Starting" to Palette.warn
-          status.state == State.ERROR -> (if (running) "Needs attention" else "Off") to Palette.error
-          running -> "On" to Palette.ok
-          else -> "Off" to Palette.muted
-        }
+      val starting = status.state == State.STARTING
+      val trouble = status.state == State.ERROR && running
       Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(22.dp).background(dot, CircleShape))
-        Spacer(Modifier.width(16.dp))
-        Text(word, style = MaterialTheme.typography.displaySmall)
+        PowerSwitch(on = running, starting = starting, trouble = trouble, onClick = onToggle, modifier = Modifier.focusRequester(toggle))
+        Spacer(Modifier.width(28.dp))
+        Column {
+          val word =
+            when {
+              starting -> "Starting"
+              trouble -> "Needs attention"
+              running -> "On"
+              else -> "Off"
+            }
+          Text(word, style = MaterialTheme.typography.displaySmall, color = if (running && !trouble) Palette.mintLight else Palette.text)
+          Text(
+            if (running) "Press OK to turn off" else "Press OK to turn on",
+            style = MaterialTheme.typography.bodyMedium,
+            color = Palette.muted,
+          )
+        }
       }
-      Spacer(Modifier.height(12.dp))
+      Spacer(Modifier.height(28.dp))
       val detail =
         when {
           status.message.isNotEmpty() -> status.message
           status.state == State.ON -> "Every lookup on this ${model.device} goes to"
-          status.state == State.STARTING -> "Setting up the connection."
+          starting -> "Setting up the connection."
           else -> "The ${model.device} asks the DNS servers its network hands out, IPv6 ones included."
         }
       Text(
@@ -96,18 +115,10 @@ fun HomeScreen(
         overflow = TextOverflow.Ellipsis,
       )
       if (status.state == State.ON) {
-        Text(status.upstream, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(status.upstream, style = MaterialTheme.typography.headlineSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (status.scope.isNotEmpty()) {
           Text("Saved for ${status.scope}", style = MaterialTheme.typography.bodyMedium, color = Palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-      }
-      Spacer(Modifier.height(28.dp))
-      Button(
-        onClick = onToggle,
-        modifier = Modifier.focusRequester(toggle).onTap(onToggle),
-        contentPadding = ButtonDefaults.ContentPadding,
-      ) {
-        Text(if (running) "Turn off" else "Turn on", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
       }
     }
   }
@@ -157,7 +168,17 @@ fun HomeScreen(
     }
   }
 
-  BoxWithConstraints(Modifier.fillMaxSize()) {
+  val halo by animateFloatAsState(if (running) 1f else 0.35f, tween(600), label = "halo")
+  BoxWithConstraints(
+    Modifier.fillMaxSize().drawBehind {
+      // A soft glow of the logo's teal behind the switch: brighter while on, readable from afar.
+      drawCircle(
+        Brush.radialGradient(listOf(Palette.teal.copy(alpha = 0.55f * halo), Color.Transparent), center = Offset(size.width * 0.18f, size.height * 0.45f), radius = size.width * 0.45f),
+        radius = size.width * 0.45f,
+        center = Offset(size.width * 0.18f, size.height * 0.45f),
+      )
+    }
+  ) {
     if (maxWidth < NARROW) {
       // Phones in portrait: one scrolling column.
       Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
@@ -188,11 +209,22 @@ val NARROW = 600.dp
 /** Room under the title for the system's VPN toast (about 110 dp tall from the top edge). */
 private val TOAST_CLEARANCE = 40.dp
 
+/** The app icon as a tile, and the name with "DNS" in the logo's mint, as on the TV banner. */
 @Composable
 private fun Brand() {
   Row(verticalAlignment = Alignment.CenterVertically) {
-    Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.size(56.dp))
-    Text("HomieDNS", style = MaterialTheme.typography.headlineSmall, color = Palette.text)
+    Box(Modifier.size(52.dp).clip(RoundedCornerShape(14.dp))) {
+      Image(painterResource(R.drawable.ic_launcher_background), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+      Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+    }
+    Spacer(Modifier.width(14.dp))
+    Text(
+      buildAnnotatedString {
+        withStyle(SpanStyle(color = Palette.text)) { append("Homie") }
+        withStyle(SpanStyle(color = Palette.mintLight)) { append("DNS") }
+      },
+      style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+    )
   }
 }
 
