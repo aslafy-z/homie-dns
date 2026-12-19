@@ -1,0 +1,66 @@
+package casa.nerds.homie.ui
+
+import android.app.Activity
+import android.net.VpnService
+import android.os.Bundle
+import android.os.Process
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+
+class MainActivity : ComponentActivity() {
+  private lateinit var model: AppModel
+  private var askingConsent = false
+
+  private val consent =
+    registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+      askingConsent = false
+      if (r.resultCode == Activity.RESULT_OK) model.turnOn() else model.consentRefused()
+    }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    model = AppModel(applicationContext)
+    setContent {
+      HomieTheme {
+        App(
+          model = model,
+          requestOn = {
+            // The system asks once; after that prepare() returns null.
+            val ask = VpnService.prepare(this)
+            if (ask == null) {
+              model.turnOn()
+            } else {
+              askingConsent = true
+              consent.launch(ask)
+            }
+          },
+        )
+      }
+    }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    model.attach()
+  }
+
+  override fun onStop() {
+    model.detach()
+    super.onStop()
+    // Leaving the screen ends this process: the VPN lives in its own (":vpn") and everything
+    // the screen needs is read again on the next start, so nothing is lost and the UI's memory
+    // (about 20 MB) is given back at once instead of whenever Android reclaims it.
+    if (!isChangingConfigurations && !askingConsent) {
+      finishAndRemoveTask()
+      exiting = true
+    }
+  }
+
+  private var exiting = false
+
+  override fun onDestroy() {
+    super.onDestroy()
+    if (exiting) Process.killProcess(Process.myPid())
+  }
+}
