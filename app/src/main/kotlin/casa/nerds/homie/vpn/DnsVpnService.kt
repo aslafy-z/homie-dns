@@ -1,0 +1,317 @@
+package casa.nerds.homie.vpn
+
+import casa.nerds.homie.dns.quietly
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.os.Message
+import android.os.Messenger
+import android.os.ParcelFileDescriptor
+import android.os.RemoteException
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
+import android.util.Log
+import casa.nerds.homie.R
+import casa.nerds.homie.config.Config
+import casa.nerds.homie.config.ConfigStore
+import casa.nerds.homie.config.Plan
+import casa.nerds.homie.config.Planner
+import casa.nerds.homie.dns.Forwarder
+import casa.nerds.homie.dns.IpPacket
+import casa.nerds.homie.dns.QueryLog
+import casa.nerds.homie.dns.Upstream
+import casa.nerds.homie.net.AndroidNet
+import casa.nerds.homie.net.NetworkWatcher
+import casa.nerds.homie.net.Underlying
+import casa.nerds.homie.ui.MainActivity
+import java.io.FileDescriptor
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * A VPN that carries DNS only. The system is told to use a virtual DNS server inside the tunnel;
+ * only that address is routed into it, so every other packet stays on the normal network. Each
+ * query read from the tunnel is sent to the chosen server from a socket bound to the physical
+ * network, and the answer is written back.
+ *
+ * Runs in its own process (":vpn"), so the screen's memory is given back once it closes.
+ */
+class DnsVpnService : VpnService() {
+  private val main = Handler(Looper.getMainLooper())
+  private val log = QueryLog()
+
+  @Volatile private var upstream: Upstream? = null
+  private val forwarder = Forwarder(log, { upstream })
+
+  private var config = Config()
+  private var underlying: Underlying? = null
+  private var watcher: NetworkWatcher? = null
+  private var tun: ParcelFileDescriptor? = null
+  private var wake: Array<FileDescriptor>? = null
+  private var workers: ThreadPoolExecutor? = null
+  private var state = State.OFF
+  private var message = ""
+  private var label = ""
+
+  private val clients = mutableListOf<Messenger>()
+  private val pushPending = AtomicBoolean(false)
+  private val incoming =
+    Messenger(
+      Handler(Looper.getMainLooper()) { msg ->
+        when (msg.what) {
+          MSG_REGISTER -> msg.replyTo?.let { clients += it; push() }
+          MSG_UNREGISTER -> clients.remove(msg.replyTo)
+          MSG_CLEAR -> {
+            log.clear()
+            push()
+          }
+        }
+        true
+      }
+    )
+
+  override fun onBind(intent: Intent?): IBinder? =
+    if (intent?.action == ACTION_BIND) incoming.binder else super.onBind(intent)
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    when (intent?.action) {
+      ACTION_STOP -> {
+        stop("")
+        return START_NOT_STICKY
+      }
+      ACTION_RELOAD -> if (tun != null) reload() else stopSelf()
+      // ACTION_START, always-on VPN (android.net.VpnService) and a restart after the process died.
+      else -> start()
+    }
+    return START_STICKY
+  }
+
+  private fun start() {
+    goForeground()
+    if (tun != null) {
+      reload()
+      return
+    }
+    config = ConfigStore.read(this)
+    state = State.STARTING
+    push()
+    val fd =
+      try {
+        Builder()
+          .setSession(getString(R.string.app_name))
+          .setBlocking(false)
+          .setMtu(MTU)
+          .addAddress(TUN4, 32)
+          .addRoute(DNS4, 32)
+          .addDnsServer(DNS4)
+          .addAddress(TUN6, 128)
+          .addRoute(DNS6, 128)
+          .addDnsServer(DNS6)
+          .also { b ->
+            // The app's own sockets bypass the tunnel: upstream queries can never loop.
+            try {
+              b.addDisallowedApplication(packageName)
+            } catch (_: PackageManager.NameNotFoundException) {}
+            if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
+            b.setConfigureIntent(openApp())
+          }
+          .establish()
+      } catch (e: Exception) {
+        Log.w(TAG, "establish failed", e)
+        null
+      }
+    if (fd == null) {
+      // Consent is missing (revoked, or never given on this device).
+      ConfigStore.write(this, config.copy(enabled = false))
+      stop("Homie DNS needs permission to run as a VPN. Turn it on again.")
+      return
+    }
+    tun = fd
+    val pipe = Os.pipe()
+    wake = pipe
+    workers = ThreadPoolExecutor(1, 4, 30, TimeUnit.SECONDS, ArrayBlockingQueue(64), ThreadPoolExecutor.DiscardOldestPolicy())
+    Thread({ readLoop(fd.fileDescriptor, pipe[0]) }, "tun-reader").start()
+    watcher = NetworkWatcher(this, main) { u ->
+      underlying = u
+      rebuild()
+    }.also { it.start() }
+    rebuild()
+  }
+
+  private fun reload() {
+    config = ConfigStore.read(this)
+    rebuild()
+  }
+
+  /** Picks the upstream again after a change of choice or of network. */
+  private fun rebuild() {
+    if (tun == null) return
+    val u = underlying
+    val plan = if (u == null) Plan.Unavailable("No network connection") else Planner.plan(config, u.dns)
+    val old = upstream
+    upstream = u?.let { plan.upstream(AndroidNet(it.network)) }
+    old?.close()
+    setUnderlyingNetworks(u?.let { arrayOf(it.network) })
+    label = plan.label
+    if (plan is Plan.Unavailable) {
+      state = State.ERROR
+      message = plan.label
+    } else {
+      state = State.ON
+      message = ""
+    }
+    push()
+  }
+
+  private fun readLoop(fd: FileDescriptor, wakeFd: FileDescriptor) {
+    val buf = ByteArray(MTU)
+    val polls = arrayOf(StructPollfd().apply { this.fd = fd; events = OsConstants.POLLIN.toShort() }, StructPollfd().apply { this.fd = wakeFd; events = OsConstants.POLLIN.toShort() })
+    while (true) {
+      try {
+        Os.poll(polls, -1)
+        if (polls[1].revents.toInt() != 0) return
+        if (polls[0].revents.toInt() and (OsConstants.POLLERR or OsConstants.POLLHUP or OsConstants.POLLNVAL) != 0) return
+        if (polls[0].revents.toInt() and OsConstants.POLLIN == 0) continue
+        val n = Os.read(fd, buf, 0, buf.size)
+        if (n <= 0) continue
+        val packet = IpPacket.parseUdp(buf, n) ?: continue
+        if (packet.dstPort != 53) continue
+        val pool = workers ?: return
+        pool.execute {
+          val answer = forwarder.answer(packet.payload)
+          val out = IpPacket.reply(packet, answer)
+          synchronized(this) {
+            try {
+              Os.write(fd, out, 0, out.size)
+            } catch (_: ErrnoException) {}
+          }
+          schedulePush()
+        }
+      } catch (e: ErrnoException) {
+        if (e.errno == OsConstants.EINTR || e.errno == OsConstants.EAGAIN) continue
+        return
+      } catch (_: java.util.concurrent.RejectedExecutionException) {
+        return
+      }
+    }
+  }
+
+  private fun stop(why: String) {
+    val pipe = wake
+    wake = null
+    pipe?.let { quietly { Os.write(it[1], byteArrayOf(1), 0, 1) } }
+    workers?.shutdownNow()
+    workers = null
+    // The reader leaves on the wake byte; its pipe is closed once it has.
+    pipe?.let { main.postDelayed({ it.forEach { fd -> quietly { Os.close(fd) } } }, 200) }
+    quietly { tun?.close() }
+    tun = null
+    upstream?.close()
+    upstream = null
+    watcher?.stop()
+    watcher = null
+    underlying = null
+    state = if (why.isEmpty()) State.OFF else State.ERROR
+    message = why
+    label = ""
+    log.clear()
+    push()
+    if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
+    stopSelf()
+  }
+
+  override fun onRevoke() {
+    // Another VPN started, or the user turned this one off in the system settings.
+    ConfigStore.write(this, ConfigStore.read(this).copy(enabled = false))
+    stop("Turned off by the system or by another VPN app.")
+  }
+
+  override fun onDestroy() {
+    if (tun != null) stop("")
+    super.onDestroy()
+  }
+
+  private fun status() = Status(state, message, label, log.total, log.failed, log.recent())
+
+  private fun schedulePush() {
+    if (pushPending.compareAndSet(false, true)) {
+      main.postDelayed({
+        pushPending.set(false)
+        push()
+      }, PUSH_DELAY_MS)
+    }
+  }
+
+  private fun push() {
+    if (clients.isEmpty()) return
+    val text = status().encode()
+    for (c in clients.toList()) {
+      try {
+        c.send(Message.obtain(null, MSG_STATUS).apply { data = Bundle().apply { putString(KEY_STATUS, text) } })
+      } catch (_: RemoteException) {
+        clients.remove(c)
+      }
+    }
+  }
+
+  private fun goForeground() {
+    val nm = getSystemService(NotificationManager::class.java)
+    nm.createNotificationChannel(NotificationChannel(CHANNEL, "Status", NotificationManager.IMPORTANCE_MIN))
+    val n =
+      Notification.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.ic_notification)
+        .setContentTitle(getString(R.string.app_name))
+        .setContentText("DNS forwarding is on")
+        .setContentIntent(openApp())
+        .setOngoing(true)
+        .build()
+    if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+    else startForeground(NOTIFICATION_ID, n)
+  }
+
+  private fun openApp() =
+    PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+
+  companion object {
+    private const val TAG = "Homie"
+    const val ACTION_START = "casa.nerds.homie.START"
+    const val ACTION_STOP = "casa.nerds.homie.STOP"
+    const val ACTION_RELOAD = "casa.nerds.homie.RELOAD"
+    const val ACTION_BIND = "casa.nerds.homie.STATUS"
+    const val MSG_REGISTER = 1
+    const val MSG_UNREGISTER = 2
+    const val MSG_STATUS = 3
+    const val MSG_CLEAR = 4
+    const val KEY_STATUS = "status"
+
+    private const val CHANNEL = "status"
+    private const val NOTIFICATION_ID = 1
+    private const val PUSH_DELAY_MS = 500L
+
+    /** Large enough for any DNS answer over UDP; only DNS ever enters the tunnel. */
+    private const val MTU = 16384
+
+    // Private addresses unlikely to clash with a home network.
+    private const val TUN4 = "10.111.222.2"
+    const val DNS4 = "10.111.222.1"
+    private const val TUN6 = "fd00:c0c4:d25::2"
+    const val DNS6 = "fd00:c0c4:d25::1"
+
+    fun intent(context: Context, action: String) = Intent(context, DnsVpnService::class.java).setAction(action)
+  }
+}

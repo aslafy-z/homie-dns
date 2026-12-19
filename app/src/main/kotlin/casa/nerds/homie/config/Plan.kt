@@ -1,0 +1,92 @@
+package casa.nerds.homie.config
+
+import casa.nerds.homie.dns.DnsMessage
+import casa.nerds.homie.dns.HttpsUpstream
+import casa.nerds.homie.dns.Net
+import casa.nerds.homie.dns.TlsUpstream
+import casa.nerds.homie.dns.UdpUpstream
+import casa.nerds.homie.dns.Upstream
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.URL
+
+/** Where queries go for a [Config] on the current network, and how to say it on screen. */
+sealed interface Plan {
+  val label: String
+
+  data class Plain(val servers: List<InetAddress>, override val label: String) : Plan
+
+  data class Tls(val host: String, val addresses: List<InetAddress>?, override val label: String) : Plan
+
+  data class Https(val url: String, override val label: String) : Plan
+
+  data class Unavailable(override val label: String) : Plan
+
+  fun upstream(net: Net): Upstream? =
+    when (this) {
+      is Plain -> UdpUpstream(servers.map { InetSocketAddress(it, 53) }, net)
+      is Tls -> TlsUpstream(host, addresses, net)
+      is Https -> HttpsUpstream(URL(url), net)
+      is Unavailable -> null
+    }
+}
+
+/** A DNS server the network offered, and whether the current choice uses it. */
+data class Detected(val address: String, val used: Boolean, val why: String)
+
+object Planner {
+  fun plan(config: Config, detected: List<InetAddress>): Plan =
+    when (config.mode) {
+      Mode.ROUTER -> {
+        val servers = routerServers(config, detected)
+        when {
+          servers.isNotEmpty() -> Plan.Plain(servers, "Router · " + servers.joinToString(", ") { show(it) })
+          detected.isEmpty() -> Plan.Unavailable("No DNS server found on this network")
+          else -> Plan.Unavailable("This network offers no IPv4 DNS server")
+        }
+      }
+      Mode.PRESET -> {
+        val p = Presets.byId(config.preset) ?: Presets.all.first()
+        val ips = p.ipv4.map { InetAddress.getByName(it) }
+        when (config.protocol) {
+          Protocol.PLAIN -> Plan.Plain(ips, "${p.name} · ${p.ipv4.first()}")
+          Protocol.TLS -> Plan.Tls(p.tlsHost, ips, "${p.name} · TLS")
+          Protocol.HTTPS -> Plan.Https(p.httpsUrl, "${p.name} · HTTPS")
+        }
+      }
+      Mode.CUSTOM_IP ->
+        Addresses.literal(config.customIp)?.let { Plan.Plain(listOf(it), "Custom · ${config.customIp}") }
+          ?: Plan.Unavailable("No custom address set")
+      Mode.CUSTOM_TLS ->
+        if (Addresses.isHostname(config.customTls)) Plan.Tls(config.customTls, null, "TLS · ${config.customTls}")
+        else Plan.Unavailable("No DNS-over-TLS server set")
+      Mode.CUSTOM_HTTPS ->
+        if (Addresses.isHttpsUrl(config.customHttps)) Plan.Https(config.customHttps, "HTTPS · ${hostOf(config.customHttps)}")
+        else Plan.Unavailable("No DNS-over-HTTPS address set")
+    }
+
+  /** Every server the network offered, marked used or not by the current choice. */
+  fun annotate(config: Config, detected: List<InetAddress>): List<Detected> {
+    val used = if (config.mode == Mode.ROUTER) routerServers(config, detected).toSet() else emptySet()
+    return detected.map { a ->
+      val why =
+        when {
+          a in used -> "in use"
+          config.mode != Mode.ROUTER -> "not used"
+          config.ipv4Only && a !is Inet4Address -> "ignored, IPv6"
+          else -> "not used"
+        }
+      Detected(show(a), a in used, why)
+    }
+  }
+
+  private fun routerServers(config: Config, detected: List<InetAddress>) =
+    detected.filter { !config.ipv4Only || it is Inet4Address }.distinct()
+
+  /** An address as people write it: no leading slash, no zone index. */
+  fun show(a: InetAddress): String = if (a is Inet6Address) DnsMessage.ipv6Text(a.address, 0) else a.hostAddress.orEmpty()
+
+  private fun hostOf(url: String) = runCatching { java.net.URI(url).host }.getOrNull() ?: url
+}
