@@ -52,6 +52,24 @@ class StatusTest {
   }
 
   @Test
+  fun `the counts since Clear cross beside the session's`() {
+    val s = Status(State.ON, upstream = "Router · 192.168.0.253", queries = 216, failures = 189, queriesSinceClear = 24, failuresSinceClear = 1)
+    val back = Status.decode(s.encode())
+    assertEquals(s, back)
+    assertEquals(216 to 189, back.queries to back.failures)
+    assertEquals(24 to 1, back.queriesSinceClear to back.failuresSinceClear)
+  }
+
+  @Test
+  fun `a first row without the counts since Clear takes the session's`() {
+    val back = Status.decode("ON\t\tRouter · 192.168.0.253\t12\t1\tWi-Fi home\tNONE\n")
+    assertEquals(State.ON, back.state)
+    assertEquals("Wi-Fi home", back.scope)
+    assertEquals(12 to 1, back.queries to back.failures)
+    assertEquals(12 to 1, back.queriesSinceClear to back.failuresSinceClear)
+  }
+
+  @Test
   fun `no network is a state of its own`() {
     assertEquals(State.OFFLINE, Status.decode(Status(State.OFFLINE).encode()).state)
   }

@@ -29,9 +29,38 @@ class QueryLogTest {
     repeat(3) { log.add(entry()) }
     val before = log.recent().map { it.id }.toSet()
     log.clear()
-    assertEquals(0, log.total)
     repeat(3) { log.add(entry()) }
     assertTrue(log.recent().none { it.id in before })
+  }
+
+  @Test
+  fun `clearing empties the list and keeps the counts of the session`() {
+    val log = QueryLog()
+    log.add(entry().copy(ok = false, outcome = "failed: timeout"))
+    repeat(2) { log.add(entry()) }
+    assertEquals(3 to 1, log.totalSinceClear to log.failedSinceClear)
+    log.clear()
+    assertTrue(log.recent().isEmpty())
+    assertEquals(3 to 1, log.total to log.failed)
+    assertEquals(0 to 0, log.totalSinceClear to log.failedSinceClear)
+    log.add(entry().copy(ok = false, outcome = "failed: timeout"))
+    log.add(entry())
+    assertEquals(5 to 2, log.total to log.failed)
+    assertEquals(2 to 1, log.totalSinceClear to log.failedSinceClear)
+  }
+
+  @Test
+  fun `turning off leaves nothing of the session`() {
+    val log = QueryLog()
+    log.add(entry().copy(ok = false, outcome = "failed: timeout"))
+    log.clear()
+    log.add(entry())
+    log.reset()
+    assertTrue(log.recent().isEmpty())
+    assertEquals(0 to 0, log.total to log.failed)
+    assertEquals(0 to 0, log.totalSinceClear to log.failedSinceClear)
+    log.add(entry())
+    assertEquals(listOf(3L), log.recent().map { it.id })
   }
 
   @Test

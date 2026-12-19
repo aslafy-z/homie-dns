@@ -28,6 +28,7 @@ data class Status(
   val message: String = "",
   /** Where queries go, e.g. "Router · 192.168.0.253". */
   val upstream: String = "",
+  /** The queries since HomieDNS was turned on, and those of them that failed. */
   val queries: Int = 0,
   val failures: Int = 0,
   val recent: List<QueryEntry> = emptyList(),
@@ -35,10 +36,13 @@ data class Status(
   val scope: String = "",
   /** Why Android refuses the forwarder's sockets, when the latest queries failed that way. */
   val block: Block = Block.NONE,
+  /** The queries since the recent list was last cleared, and those of them that failed. */
+  val queriesSinceClear: Int = queries,
+  val failuresSinceClear: Int = failures,
 ) {
   fun encode(): String =
     buildString {
-      row(state.name, message, upstream, queries.toString(), failures.toString(), scope, block.name)
+      row(state.name, message, upstream, queries.toString(), failures.toString(), scope, block.name, queriesSinceClear.toString(), failuresSinceClear.toString())
       for (e in recent) row(e.atMillis.toString(), e.name, e.type, e.outcome, if (e.ok) "1" else "0", e.millis.toString(), e.answers.joinToString(SEP), e.id.toString())
     }
 
@@ -64,19 +68,24 @@ data class Status(
 
     fun decode(text: String): Status {
       val rows = text.lines().filter { it.isNotEmpty() }.map { it.split('\t') }
-      val head = rows.firstOrNull()?.takeIf { it.size == 7 } ?: return Status()
+      // The first row: seven cells, then the counts since Clear. Without them they are the session's.
+      val head = rows.firstOrNull()?.takeIf { it.size >= 7 } ?: return Status()
+      val queries = head[3].toIntOrNull() ?: 0
+      val failures = head[4].toIntOrNull() ?: 0
       return Status(
         state = State.entries.firstOrNull { it.name == head[0] } ?: State.OFF,
         message = head[1],
         upstream = head[2],
-        queries = head[3].toIntOrNull() ?: 0,
-        failures = head[4].toIntOrNull() ?: 0,
+        queries = queries,
+        failures = failures,
         recent =
           rows.drop(1).filter { it.size == 8 }.map {
             QueryEntry(it[0].toLongOrNull() ?: 0, it[1], it[2], it[3], it[4] == "1", it[5].toIntOrNull() ?: 0, it[6].split(SEP).filter(String::isNotEmpty), it[7].toLongOrNull() ?: 0)
           },
         scope = head[5],
         block = Block.entries.firstOrNull { it.name == head[6] } ?: Block.NONE,
+        queriesSinceClear = head.getOrNull(7)?.toIntOrNull() ?: queries,
+        failuresSinceClear = head.getOrNull(8)?.toIntOrNull() ?: failures,
       )
     }
   }

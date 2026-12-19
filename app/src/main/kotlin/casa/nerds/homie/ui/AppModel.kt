@@ -334,7 +334,7 @@ class AppModel(private val app: Context) {
     status = Status()
   }
 
-  /** Empties the recent queries and the counters in the VPN process. */
+  /** Empties the recent queries in the VPN process and starts its counts since Clear over. */
   fun clearRecent() {
     service?.let { send(it, DnsVpnService.MSG_CLEAR) }
   }

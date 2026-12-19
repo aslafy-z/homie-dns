@@ -246,7 +246,7 @@ class DnsVpnService : VpnService() {
     message = ""
     label = ""
     scope = ""
-    log.clear()
+    log.reset()
     push()
     if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
     stopSelf()
@@ -271,7 +271,7 @@ class DnsVpnService : VpnService() {
 
   private fun notice() = Status(state, message, block = block()).notice
 
-  private fun status() = Status(state, message, label, log.total, log.failed, log.recent(), scope, block())
+  private fun status() = Status(state, message, label, log.total, log.failed, log.recent(), scope, block(), log.totalSinceClear, log.failedSinceClear)
 
   private fun schedulePush() {
     if (pushPending.compareAndSet(false, true)) {
